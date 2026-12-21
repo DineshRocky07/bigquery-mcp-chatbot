@@ -5,6 +5,8 @@ from litellm import completion
 
 from tools import tools, get_table_info
 
+import json
+
 load_dotenv()
 
 model_name = os.getenv("MODEL_NAME")
@@ -43,25 +45,52 @@ while True:
 
     ai_message = response.choices[0].message
 
-    print(ai_message)
-
-    answer = response.choices[0].message.content
-
-    message.append({
-        "role": "assistant",
-        "content": answer
-    })
-
-    if user_input.lower() == "clear":
-        del message[:1]
-        print("Conversation cleared. You can start a new conversation.")
-        continue
+    message.append(ai_message)
 
 
-    
-    
-    print(f"assistant: {answer}")
-    print("Token usage:", response.usage)
+
+    if ai_message.tool_calls:
+         for tool_call in ai_message.tool_calls:
+              function_name = tool_call.function.name
+              arguments = json.loads(
+                tool_call.function.arguments
+                                )
+
+              print("Tool:", function_name)
+              print("Arguments:", arguments)
+
+              if function_name == "get_table_info":
+                    result = get_table_info(table_name=arguments["table_name"])
+              else:
+                result = {"error": "Unknown tool"}
+
+              print("Tool result:", result)
+
+              message.append({
+                        "role": "tool",
+                        "tool_call_id": tool_call.id,
+                        "content": json.dumps(result)
+                    })
+
+         final_response = completion(
+                    model=model_name,
+                    messages=message,
+                    api_key=os.getenv("GOOGLE_API_KEY"),
+                    num_retries=2
+                )
+
+         final_message = final_response.choices[0].message
+
+         message.append(final_message)
+
+         print("Assistant:", final_message.content)
+
+    else:
+         print("Assistant:", ai_message.content)
+
+
+
+
 
 
 
