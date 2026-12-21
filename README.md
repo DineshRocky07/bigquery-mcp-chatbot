@@ -1,6 +1,6 @@
 # BigQuery AI Chatbot
 
-**In progress** · Python, LiteLLM and Gemini
+**In progress** · Python, LiteLLM, Gemini and MCP
 
 Ask "What are the columns in the employee table?" to see Gemini request a Python tool and use its result in an answer. The current tool returns the same sample columns for every table name. It has no connection to Google Cloud and cannot verify whether a table exists.
 
@@ -63,9 +63,20 @@ A greeting can finish in one model call. A tool request needs a second call when
 
 The current loop handles one round of tool requests per user question. It has no automated test suite yet. A successful Gemini call verifies the chat flow only.
 
+## Module 04 - Local MCP server
+
+[mcp_server.py](mcp_server.py) runs separately from the Gemini chatbot. Both tools return sample data. The SDK is pinned to 1.30.0 because this code uses the v1 FastMCP import.
+
+- `@mcp.tool()` registers each function. Type hints describe inputs and the docstring supplies a description.
+- The client starts the server over standard input and output (stdio). Run `python mcp_server.py` alone only to check startup. It waits for a client. Use Ctrl+C to stop it.
+- After initialization, `list_tools()` discovers the available functions. Calling `list_tables` returns employee, department and salary. Calling `get_table_info` with employee returns id, name and department.
+- In this version, read the list from `structuredContent["result"]` and the schema from `json.loads(result.content[0].text)`. Check `isError` first.
+
+A local client verified discovery, both sample results and rejection of a missing table_name. No Gemini or BigQuery credentials were needed. For revision, explain why discovering a tool does not execute it.
+
 ## Next steps
 
-1. Expose the sample function through an MCP server. Have a client discover the tool and call it directly so it can be tested independently of Gemini.
+1. Write a reusable Python MCP client to discover and call both tools.
 2. Connect the client to LiteLLM. Replace the sample function with read-only BigQuery schema lookup and test a missing table.
 3. Add bounded row previews, error handling and tests before introducing generated SQL.
 
