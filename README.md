@@ -88,7 +88,7 @@ Verified locally with the saved client. The three sample tables are employee, de
 
 ## Module 06 - Let Gemini select MCP tools
 
-Run `.\.venv\Scripts\python.exe agent.py` from the project root with Gemini configured. Each run accepts one question. The [agent](agent.py) prints the model response and stops before executing requested tools.
+Run `.\.venv\Scripts\python.exe agent.py` from the project root with Gemini configured. Each run accepts one question. The [agent](agent.py) runs up to four model turns. A text answer ends the loop. Otherwise, the agent calls each requested MCP tool, matches its result to the call ID and sends the updated history back to Gemini. Retries may add network requests.
 
 The adapter maps each MCP tool to a LiteLLM function. It copies the name and description, uses the name if the description is empty, and maps `inputSchema` to `parameters`. A newly registered server tool becomes visible on the next discovery run.
 
@@ -102,9 +102,13 @@ Tool selection can vary. A separate in-memory experiment let Gemini see each res
 
 For revision, explain why the model needs the tool definitions again after seeing a list of tables, and how the tool call ID connects each reply to its request.
 
+### Agent loop checks
+
+The saved agent passed four local checks using the real MCP server and simulated model replies. A greeting took one turn, table discovery followed by schema lookup took three, a missing argument returned a tool error, and repeated requests stopped after four turns.
+
 ## Next steps
 
-1. Add a bounded tool loop to agent.py. Return each result to Gemini and stop on a text answer or the turn limit.
+1. Test a standalone read-only BigQuery connection by listing tables in one configured dataset.
 2. Replace the sample function with read-only BigQuery schema lookup and test a missing table.
 3. Add bounded row previews, error handling and tests before introducing generated SQL.
 

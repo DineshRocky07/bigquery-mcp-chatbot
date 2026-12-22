@@ -58,19 +58,50 @@ async def main():
                 }
             ]
 
-            response = await acompletion(
-                model=model_name,
-                api_key=os.getenv("GOOGLE_API_KEY"),
-                messages=messages,
-                tools=tools,
-                tool_choice="auto",
-                num_retries=2
-            )
+            for _ in range(4):
 
-            ai_message = response.choices[0].message
+                response = await acompletion(
+                    model=model_name,
+                    api_key=os.getenv("GOOGLE_API_KEY"),
+                    messages=messages,
+                    tools=tools,
+                    tool_choice="auto",
+                    num_retries=2
+                )
 
-            print(ai_message)
+                reply = response.choices[0].message
 
+                messages.append(reply)
+
+                if not reply.tool_calls:
+                    print("Assistant:", reply.content)
+                    return
+
+                for call in reply.tool_calls:
+
+                    name = call.function.name
+                    args = json.loads(call.function.arguments)
+
+                    print("Calling:", name)
+
+                    result = await session.call_tool(
+                        name, args
+                    )
+
+                    data = [
+                        item.text for item in result.content
+                    ]
+
+                    messages.append({
+                        "role": "tool",
+                        "tool_call_id": call.id,
+                        "content": json.dumps({
+                            "error": result.isError,
+                            "data": data
+                        })
+                    })
+
+            print("Stopped after four model calls.")
 
 if __name__ == "__main__":
     asyncio.run(main())
