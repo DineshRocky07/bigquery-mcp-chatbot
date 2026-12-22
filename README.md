@@ -121,6 +121,47 @@ Set `GOOGLE_API_KEY` and `MODEL_NAME` in `.env` for the interactive assistant. U
 
 The sample dataset contains schemas only. Demo mode prints a proposed statement without retrieving rows or validating the SQL against Google Cloud. Tool choices may vary across model runs.
 
+## Practice with synthetic BigQuery data
+
+The optional [seed_practice.py](seed_practice.py) script creates a separate dataset called `mcp_practice` in the project selected by `GCP_PROJECT_ID`. It uses a real BigQuery account and stores synthetic records. The demo schemas and the live practice tables use different names.
+
+| Live practice table | Rows | Columns |
+| --- | ---: | --- |
+| employees | 100 | employee_id, name, department_id, department |
+| departments | 10 | department_id, department |
+| salaries | 1,000 | employee_id, paid_at, amount |
+| attendance | 2,000 | employee_id, work_date, status, hours_worked |
+
+**If the tables already exist, skip creation.** To create them in a fresh project, authenticate first and set the project ID in the ignored `.env`. The default region is `asia-south2`. Set `PRACTICE_LOCATION` before creation to choose a different region. Review the project and region before typing `CREATE`. Creating the dataset and loading records requires write permissions. Normal chatbot use only requires read and query permissions.
+
+```powershell
+.\.venv\Scripts\python.exe seed_practice.py
+```
+
+`fixtures()` builds fictional staff names, ten completed payroll months and twenty preceding weekdays. The data is a snapshot. Use the latest `paid_at` value as a reference when practicing after the calendar changes. `seed()` uses explicit field types, refuses an existing dataset, loads each table separately with `WRITE_EMPTY`, and checks the load count against table metadata. It does not delete, overwrite or refresh tables. If a load fails, check the partial dataset before proceeding. Check table expiration in BigQuery, as the dataset may apply a default lifetime.
+
+### Test the live connection in PowerShell
+
+These overrides apply only to the current terminal. Run the client first to check table discovery without Gemini. Start the agent to ask questions once you have reviewed the sharing prompt and the query controls below.
+
+```powershell
+$env:BQ_DATASET_ID = "mcp_practice"
+$env:BQ_MODE = "live"
+.\.venv\Scripts\python.exe mcp_client.py
+.\.venv\Scripts\python.exe agent.py
+```
+
+Try these questions in order.
+
+1. Which tables are available?
+2. What are the columns and types in employees?
+3. Count employees by department. Expect 10 groups of 10 after a fresh load.
+4. Show the top three employee_id values by total amount in salaries last month using paid_at.
+
+The first two requests use metadata. The last two require query execution to return actual results. Check the statement before typing `RUN`. To return to the built-in demo in this terminal, set `$env:BQ_MODE = "demo"`.
+
+[Practice tests](tests/test_practice.py) cover dates across a year boundary, row counts, employee references, distinct attendance and payroll entries, and refusing to write to an existing dataset.
+
 ## Connect a real dataset
 
 1. Install the [Google Cloud CLI](https://docs.cloud.google.com/sdk/docs/install-sdk) and restart the terminal. Use an authorized account. For local [Application Default Credentials](https://docs.cloud.google.com/docs/authentication/set-up-adc-local-dev-environment), run `gcloud auth application-default login`. This sign-in is separate from the Gemini API key.
