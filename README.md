@@ -86,10 +86,26 @@ From the project root run `.\.venv\Scripts\python.exe mcp_client.py`. The [clien
 
 Verified locally with the saved client. The three sample tables are employee, department and salary. The employee columns are id, name and department. For revision, explain why a tool name can appear in the output even when its function has never run.
 
+## Module 06 - Let Gemini select MCP tools
+
+Run `.\.venv\Scripts\python.exe agent.py` from the project root with Gemini configured. Each run accepts one question. The [agent](agent.py) prints the model response and stops before executing requested tools.
+
+The adapter maps each MCP tool to a LiteLLM function. It copies the name and description, uses the name if the description is empty, and maps `inputSchema` to `parameters`. A newly registered server tool becomes visible on the next discovery run.
+
+| Live prompt | Observed first response |
+| --- | --- |
+| What tables are available? | Requested `list_tables` |
+| What are the columns in the employee table? | Requested `list_tables` first |
+| Hello, how are you? | Answered directly |
+
+Tool selection can vary. A separate in-memory experiment let Gemini see each result and choose again. It listed tables, requested the employee schema and answered with id, name and department. These are mock columns. No BigQuery query ran.
+
+For revision, explain why the model needs the tool definitions again after seeing a list of tables, and how the tool call ID connects each reply to its request.
+
 ## Next steps
 
-1. Map each discovered tool name, description and input schema to the LiteLLM function format.
-2. Connect the client to LiteLLM. Replace the sample function with read-only BigQuery schema lookup and test a missing table.
+1. Add a bounded tool loop to agent.py. Return each result to Gemini and stop on a text answer or the turn limit.
+2. Replace the sample function with read-only BigQuery schema lookup and test a missing table.
 3. Add bounded row previews, error handling and tests before introducing generated SQL.
 
 Version 2 of this chatbot will use LangChain to revisit tool definitions and orchestration. Compare how the framework handles the message history, tool calls and results you can see here.
