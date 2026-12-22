@@ -1,115 +1,159 @@
-# BigQuery AI Chatbot
+# BigQuery AI Chatbot · V1
 
-**In progress** · Python, LiteLLM, Gemini and MCP
+A terminal assistant for exploring one BigQuery dataset. Gemini selects tools through LiteLLM. A Python MCP server reads metadata and builds limited read-only SQL. You review the SQL before the application can fetch live rows.
 
-Ask "What are the columns in the employee table?" to see Gemini request a Python tool and use its result in an answer. The current tool returns the same sample columns for every table name. It has no connection to Google Cloud and cannot verify whether a table exists.
+**Start with [agent.py](agent.py).** The older [main.py](main.py) and [tools.py](tools.py) are learning exercises with hardcoded sample data.
 
-## Run locally
+## Try it in PowerShell
 
-In PowerShell with Python 3.12 installed, run these commands from the repository root.
+Use Python 3.12 and run commands from this repository. On a fresh checkout, create a virtual environment and install the dependencies.
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m pip check
 ```
 
-Create a local `.env` file with the two settings below. Fill in your own key and choose a model available to your account. The model shown here was used in a successful test. Live requests use your Gemini quota.
-
-```dotenv
-GOOGLE_API_KEY=
-MODEL_NAME=gemini/gemini-3.5-flash-lite
-```
-
-Keep the key in `.env`, which Git ignores. Start the chatbot with the same Python interpreter you used to install the packages.
+Copy [.env.example](.env.example) to `.env` only if it does not exist. Keep the local file private. To check the sample tools without a Gemini key, run the following commands.
 
 ```powershell
-.\.venv\Scripts\python.exe main.py
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
+.\.venv\Scripts\python.exe mcp_client.py
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
 ```
 
-Try a greeting, then ask about the employee table. Look for the tool name, arguments and result before the final answer. Type `exit` to stop. Restart to clear the conversation.
+Set `GOOGLE_API_KEY` and `MODEL_NAME` in `.env` for the interactive assistant. Use a Gemini model with tool support that your account can access. Leave `BQ_MODE=demo` for the first run. Demo chat consumes Gemini quota. The sample MCP tools themselves need no cloud account.
 
-## Why one question can take two model calls
+```powershell
+.\.venv\Scripts\python.exe agent.py
+```
 
-| Step | Who acts | What happens |
-| --- | --- | --- |
-| 1 | Gemini | Receives the question and tool schema. It can request `get_table_info` with `{"table_name":"employee"}`. At this point the text content can be empty. |
-| 2 | Python | Saves the complete assistant message, decodes the arguments and calls the local function. The sample result contains `id`, `name` and `department`. |
-| 3 | Python | Appends the JSON result with role `tool`. The `tool_call_id` connects the result to the original request. |
-| 4 | Gemini | Receives the updated conversation and turns the result into a readable answer. |
-
-A greeting can finish in one model call. A tool request needs a second call when you want Gemini to explain the result. Printing the Python result directly would skip that call. Retries can increase the number of network requests.
-
-## Code review notes
-
-| File | What to revisit |
+| Try typing | What to look for |
 | --- | --- |
-| [main.py](main.py) | Loads settings, keeps messages in memory, calls Gemini, dispatches the tool and prints the final answer. |
-| [tools.py](tools.py) | Defines the JSON schema the model sees and the Python function that runs locally. The function name and argument names must match the schema. |
-| [requirements.txt](requirements.txt) | Lists the pinned Python packages for this checkpoint. |
-| [.gitignore](.gitignore) | Keeps the local environment and Python cache out of Git. |
+| Which tables are available? | The demo has employee, department and salary. |
+| What are the columns of employee? | The server supplies id, name and department with types. |
+| Show the latest five salary records with employee_id, amount and paid_at, ordered by paid_at. | A preview plan with descending order and a five-row limit. |
+| Rank the top three employee_id values by total amount in salary last month using paid_at. | A grouped sum and a previous-calendar-month filter. |
+| clear | Erase the local conversation history. |
+| exit | Shut down the session and server process. |
 
-- Read `ai_message.tool_calls` and then `tool_call.function.name`. Keep the full assistant message so the next request includes the tool metadata.
-- Use `json.loads()` to turn argument text into a Python dictionary. Use `json.dumps()` to send the result back as JSON text.
-- Append the result inside the loop for every requested tool. Make the second model call after the loop so all results are available.
-- Long conversations increase input tokens. A future `clear` command should run before the first model call and use `del message[1:]` to preserve the system instruction.
+The sample dataset contains schemas only. Demo mode prints a proposed statement without retrieving rows or validating the SQL against Google Cloud. Tool choices may vary across model runs.
 
-## Checkpoints and verification
+## Connect a real dataset
 
-| Checkpoint | Evidence |
+1. Install the [Google Cloud CLI](https://docs.cloud.google.com/sdk/docs/install-sdk) and restart the terminal. Use an authorized account. For local [Application Default Credentials](https://docs.cloud.google.com/docs/authentication/set-up-adc-local-dev-environment), run `gcloud auth application-default login`. This sign-in is separate from the Gemini API key.
+2. Set `GCP_PROJECT_ID` to the project ID and `BQ_DATASET_ID` to the short dataset ID in `.env`. V1 uses the same project for data and jobs. Use a read-only identity scoped to the intended dataset, with permission to create query jobs in the project. See [BigQuery access controls](https://cloud.google.com/bigquery/docs/access-control).
+3. Run `.\.venv\Scripts\python.exe bigquery_service.py` to list actual tables locally. This diagnostic explicitly calls BigQuery even when demo mode is selected. It does not call Gemini or submit SQL. Do not post terminal output containing private metadata.
+4. Switch to `BQ_MODE=live` and run `agent.py`. Only type `SHARE` if your data policy permits sending your questions, table names, column names and types to Gemini. To inspect metadata locally without Gemini, run `mcp_client.py` instead.
+5. Review the SQL, target table, scan estimate and byte cap. Press Enter to decline. Only uppercase `RUN` authorizes execution. Read the rows in the terminal. The assistant receives a status summary in later history, not the row contents. Avoid pasting confidential values into questions.
+
+### What the limits mean
+
+- Only simple top-level identifiers in one configured dataset are supported. Schema lookup rejects views and external tables. The table list can include unsupported objects and is capped at 100 entries.
+- The model selects options. Python generates a single SELECT using fixed fragments and schema-checked identifiers. There is no free-form SQL tool. Preview accepts 1–10 explicit scalar columns and an optional descending order. Aggregations cover row count and numeric sum, average, minimum or maximum, optionally grouped by one column.
+- Limits range from 1 to 50 rows. Without an order, a preview has no guaranteed ordering. Last month means the previous calendar month in UTC. Joins, nested fields, arbitrary filters, and cross-dataset queries are outside V1.
+- A [dry run](https://docs.cloud.google.com/bigquery/docs/running-queries#dry-run) estimates bytes. V1 rejects missing estimates and estimates above `BQ_MAX_BYTES_BILLED` (default 100,000,000 bytes per query). A live job also carries [maximum bytes billed](https://docs.cloud.google.com/bigquery/docs/best-practices-costs#restrict-costs). LIMIT controls output size. It does not guarantee a small scan. The cap is per job and does not cover Gemini usage.
+- Model interpretations can be wrong. Check filters, units, columns and ranking before typing RUN. A query timeout does not guarantee cancellation of a submitted job. Check BigQuery job history before retrying.
+
+## Follow a question through the code
+
+```text
+Terminal question
+  -> agent.py -> LiteLLM -> Gemini
+  <- tool name + JSON arguments
+  -> mcp_client.py -> stdio -> mcp_server.py
+                                -> demo schemas or bigquery_service.py
+  <- table names or columns -> Gemini -> answer or another tool call
+  <- query plan -> local SQL review -> optional BigQuery job -> local rows
+```
+
+### 1. Process and session · [mcp_client.py](mcp_client.py)
+
+- `connect()` is an asynchronous context manager. The Python executable in `sys.executable` starts the server in the same environment. Resolving the script path relative to the client keeps it independent of the shell's working directory.
+- `stdio_client` opens the streams. The nested `ClientSession` initializes the protocol, then `yield` lends that session to the caller. Leaving the block closes both contexts, including when a request fails.
+- `main()` is a diagnostic. It prints tool definitions, lists tables, and tries the first table's schema. An empty dataset skips the schema request. Server stdout carries protocol messages, so send diagnostic logs to stderr.
+
+### 2. Tool registration · [mcp_server.py](mcp_server.py)
+
+| Function | Role |
 | --- | --- |
-| [Conversation history](https://github.com/DineshRocky07/bigquery-mcp-chatbot/commit/6463ea4) | Tested the chat loop with simulated replies. |
-| [Tool selection](https://github.com/DineshRocky07/bigquery-mcp-chatbot/commit/5ca7a90) | Gemini requested the employee schema tool with a table name. |
-| [Tool execution](https://github.com/DineshRocky07/bigquery-mcp-chatbot/commit/a26baf6) | Offline and live Gemini checks returned all three sample columns. |
+| `warehouse` | Creates a client lazily in live mode and reuses it for this process. Restart after changing environment settings. |
+| `schema` | Selects a demo schema or requests metadata through the live service. Unknown demo names fail. |
+| `fail` | Keeps detailed provider exceptions out of ordinary model replies. |
+| `list_tables` | Gives the model a list of names and a truncation indicator. |
+| `get_table_info` | Accepts a short table name and returns a mapping of columns to types. |
+| `plan_query` | Accepts a structured request and returns SQL plus the validated planning context. No MCP tool can submit a paid read. |
 
-The current loop handles one round of tool requests per user question. It has no automated test suite yet. A successful Gemini call verifies the chat flow only.
+The `@mcp.tool()` decorator registers each function. Type annotations become input schema fields. The docstring tells the model when to use the function. The tool name alone is a weak description, so give every new tool a precise docstring.
 
-## Module 04 - Local MCP server
+### 3. The decision loop · [agent.py](agent.py)
 
-[mcp_server.py](mcp_server.py) runs separately from the Gemini chatbot. Both tools return sample data. The SDK is pinned to 1.30.0 because this code uses the v1 FastMCP import.
+`get_tools()` converts each MCP tool into a LiteLLM function declaration. The tool name and description stay the same. The MCP field `inputSchema` becomes `function.parameters`. This is the adapter you can compare with LangChain in V2.
 
-- `@mcp.tool()` registers each function. Type hints describe inputs and the docstring supplies a description.
-- The client starts the server over standard input and output (stdio). Run `python mcp_server.py` alone only to check startup. It waits for a client. Use Ctrl+C to stop it.
-- After initialization, `list_tools()` discovers the available functions. Calling `list_tables` returns employee, department and salary. Calling `get_table_info` with employee returns id, name and department.
-- In this version, read the list from `structuredContent["result"]` and the schema from `json.loads(result.content[0].text)`. Check `isError` first.
+`answer()` follows one question through at most five model turns. It keeps up to four earlier question/answer pairs. This bounds the number of messages, not the number of tokens in an individual message.
 
-A local client verified discovery, both sample results and rejection of a missing table_name. No Gemini or BigQuery credentials were needed. For revision, explain why discovering a tool does not execute it.
+1. Send the system instructions, recent conversation, user question and tool definitions through `acompletion`. Awaiting it lets Python suspend this task during network I/O.
+2. Save the complete assistant response. A tool request can have empty text. Preserving the whole object keeps call IDs and Gemini metadata intact.
+3. If no tool is requested, return the answer. Otherwise validate the name and decode the arguments with `json.loads`. The model requests actions. The Python client executes them.
+4. For metadata, append a tool message with the matching `tool_call_id`. Use `json.dumps` to turn the Python data into text. The next model turn can answer or request another tool. A rejected plan may be corrected within the turn limit.
+5. A successful plan leaves the loop immediately for `review()`. The model cannot type RUN in the terminal. When approved, the app reconstructs the plan, checks for changes and calls the service locally. Raw rows are printed locally and excluded from model history.
 
-## Module 05 - Discover tools from Python
+`main()` manages the demo/live boundary, interactive prompts and history. A single question can take one call for a greeting, two for a schema answer or several for discovery followed by a plan. The ceiling prevents an endless sequence of tool requests. Provider retries can add network attempts.
 
-From the project root run `.\.venv\Scripts\python.exe mcp_client.py`. The [client](mcp_client.py) starts its server with the same Python interpreter. No separate server terminal or Gemini credentials are needed.
+### 4. From intent to SQL · [bigquery_service.py](bigquery_service.py)
 
-1. The outer `async with` opens the subprocess streams. The inner one manages the MCP session.
-2. `await session.initialize()` performs the handshake.
-3. `await session.list_tools()` returns tool descriptions and input schemas. Look for `get_table_info` with a required `table_name` and `list_tables` with no required arguments.
+Example request after schema discovery
 
-4. After discovery, the client calls both tools. It checks isError before reading each reply. The list arrives as text items, while the schema arrives as JSON text in a single item.
+```json
+{
+  "table_name": "salary",
+  "operation": "sum",
+  "metric": "amount",
+  "group_by": "employee_id",
+  "last_month": "paid_at",
+  "limit": 3
+}
+```
 
-Verified locally with the saved client. The three sample tables are employee, department and salary. The employee columns are id, name and department. For revision, explain why a tool name can appear in the output even when its function has never run.
+Equivalent demo SQL, formatted for reading
 
-## Module 06 - Let Gemini select MCP tools
+```sql
+SELECT `employee_id` AS category, SUM(`amount`) AS value
+FROM `sample-project.demo.salary`
+WHERE `paid_at` >= DATE_SUB(DATE_TRUNC(CURRENT_DATE(), MONTH), INTERVAL 1 MONTH)
+  AND `paid_at` < DATE_TRUNC(CURRENT_DATE(), MONTH)
+GROUP BY 1
+ORDER BY 2 DESC, 1 ASC
+LIMIT 3
+```
 
-Run `.\.venv\Scripts\python.exe agent.py` from the project root with Gemini configured. Each run accepts one question. The [agent](agent.py) runs up to four model turns. A text answer ends the loop. Otherwise, the agent calls each requested MCP tool, matches its result to the call ID and sends the updated history back to Gemini. Retries may add network requests.
+- `identifier()` checks the shape of a name. `compile_query()` also checks column membership and type. A valid-looking name is insufficient if the column does not exist.
+- `GROUP BY 1` groups on the first selected expression. Sorting on the second expression ranks totals. The first expression breaks ties. The date range includes the start of last month and excludes the start of this month.
+- `Warehouse.configured()` reads project, dataset and budget from the environment. The constructor accepts a replacement client for testing. No key file belongs in the repository.
+- `tables()` reads one extra item to detect truncation. `schema()` fetches table metadata, rejects unsupported sources and marks repeated columns. These operations do not require Gemini.
+- `query()` builds SQL and requests a dry run. Execution defaults to false. The CLI rebuilds and compares the plan after approval. The execution path rechecks the byte ceiling before submitting a job and converts rows to dictionaries.
 
-The adapter maps each MCP tool to a LiteLLM function. It copies the name and description, uses the name if the description is empty, and maps `inputSchema` to `parameters`. A newly registered server tool becomes visible on the next discovery run.
+## Verification and troubleshooting
 
-| Live prompt | Observed first response |
+| File | What is checked |
 | --- | --- |
-| What tables are available? | Requested `list_tables` |
-| What are the columns in the employee table? | Requested `list_tables` first |
-| Hello, how are you? | Answered directly |
+| [tests/test_agent.py](tests/test_agent.py) | Simulated decisions, bad tool arguments, rejected plans, loop termination, approval and changed plans. |
+| [tests/test_server.py](tests/test_server.py) | Real stdio process, discovery, schema lookup, SQL planning and invalid inputs with demo data. |
+| [tests/test_bigquery.py](tests/test_bigquery.py) | Fake BigQuery client, metadata limits, SELECT generation, date boundaries, disallowed identifiers, estimates and billing cap. |
 
-Tool selection can vary. A separate in-memory experiment let Gemini see each result and choose again. It listed tables, requested the employee schema and answered with id, name and department. These are mock columns. No BigQuery query ran.
+These tests require no Google credentials. Passing them does not establish access to a live dataset.
 
-For revision, explain why the model needs the tool definitions again after seeing a list of tables, and how the tool call ID connects each reply to its request.
+| Symptom | First check |
+| --- | --- |
+| Server waits without a prompt | Normal when started directly. Run the client or agent instead. |
+| FastMCP import fails | Reinstall the pinned SDK with the same virtual environment interpreter. |
+| DefaultCredentialsError | Run the local ADC login and confirm you used the correct Google account. |
+| Forbidden or NotFound | Check the project, short dataset ID and IAM access. |
+| Gemini quota or availability error | Check model access and quota. Test the local MCP client independently. |
+| Plan rejected | Check the requested columns, metric type, date field and scan budget. Simplify the question before increasing any cap. |
 
-### Agent loop checks
+## Learning checkpoints and V2
 
-The saved agent passed four local checks using the real MCP server and simulated model replies. A greeting took one turn, table discovery followed by schema lookup took three, a missing argument returned a tool error, and repeated requests stopped after four turns.
+Review the earlier commits for [chat memory](https://github.com/DineshRocky07/bigquery-mcp-chatbot/commit/6463ea4), [manual function calling](https://github.com/DineshRocky07/bigquery-mcp-chatbot/commit/a26baf6), [MCP server](https://github.com/DineshRocky07/bigquery-mcp-chatbot/commit/cf50f6f), [MCP client](https://github.com/DineshRocky07/bigquery-mcp-chatbot/commit/c4bb15c) and [bounded tool loop](https://github.com/DineshRocky07/bigquery-mcp-chatbot/commit/cd351bf). The original examples used a different response format.
 
-## Next steps
-
-1. Test a standalone read-only BigQuery connection by listing tables in one configured dataset.
-2. Replace the sample function with read-only BigQuery schema lookup and test a missing table.
-3. Add bounded row previews, error handling and tests before introducing generated SQL.
-
-Version 2 of this chatbot will use LangChain to revisit tool definitions and orchestration. Compare how the framework handles the message history, tool calls and results you can see here.
+For V2, keep the server and BigQuery service as a comparison point. Try replacing the adapter and model loop with LangChain, then move conversation state into LangGraph. Keep the local approval boundary and run the same failure cases. A useful revision exercise is to draw the exact messages that cross the model boundary and explain which data stays local.

@@ -1,53 +1,43 @@
+"""Shared MCP session and a standalone discovery check."""
 import asyncio
+import os
 import sys
+from contextlib import asynccontextmanager
+from pathlib import Path
 
-from mcp import ClientSession, StdioServerParameters
-from mcp.client.stdio import stdio_client
+from dotenv import load_dotenv
+from mcp import ClientSession, StdioServerParameters, stdio_client
+
+ROOT = Path(__file__).resolve().parent
+load_dotenv(ROOT / ".env")
+
+
+@asynccontextmanager
+async def connect():
+    # MCP forwards a limited environment. The child also reads the project .env.
+    keys = ("BQ_MODE", "GCP_PROJECT_ID", "BQ_DATASET_ID", "BQ_MAX_BYTES_BILLED",
+            "GOOGLE_APPLICATION_CREDENTIALS", "CLOUDSDK_CONFIG", "APPDATA", "LOCALAPPDATA")
+    params = StdioServerParameters(command=sys.executable, args=[str(ROOT / "mcp_server.py")],
+                                   env={k: os.environ[k] for k in keys if k in os.environ})
+    async with stdio_client(params) as streams, ClientSession(*streams) as session:
+        await session.initialize()
+        yield session
+
 
 async def main():
-
-    server_params = StdioServerParameters(
-        command=sys.executable,
-        args=["mcp_server.py"]
-    )
-
-    async with stdio_client(server_params) as (read, write):
-        async with ClientSession(read, write) as session:
-            await session.initialize()
-
-            print("MCP Server Connected")
-
-            tools = await session.list_tools()
-
-            for tool in tools.tools:
-                print("Tool Name:", tool.name)
-                print("Description:", tool.description)
-                print("Schema:", tool.inputSchema)
-            tables = await session.call_tool(
-                "list_tables", {}
-            )
-
-            if tables.isError:
-                print(tables.content)
-                return
-
-            print("Tables:", [
-                item.text for item in tables.content
-            ])
-
-            info = await session.call_tool(
-                "get_table_info",
-                {"table_name": "employee"}
-            )
-
-            if info.isError:
-                print(info.content)
-                return
-
-            print("Schema result:", info.content[0].text)
+    async with connect() as session:
+        for tool in (await session.list_tools()).tools:
+            print(tool.name, tool.description, tool.inputSchema)
+        result = await session.call_tool("list_tables", {})
+        if result.isError:
+            print("Table discovery failed. Check configuration and permissions.")
+            return
+        names = result.structuredContent["tables"]
+        print("Tables:", names)
+        if names:
+            info = await session.call_tool("get_table_info", {"table_name": names[0]})
+            print("First table:", "unavailable" if info.isError else info.structuredContent)
 
 
 if __name__ == "__main__":
     asyncio.run(main())
-
-
