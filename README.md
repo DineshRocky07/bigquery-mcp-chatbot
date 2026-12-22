@@ -74,9 +74,19 @@ The current loop handles one round of tool requests per user question. It has no
 
 A local client verified discovery, both sample results and rejection of a missing table_name. No Gemini or BigQuery credentials were needed. For revision, explain why discovering a tool does not execute it.
 
+## Module 05 - Discover tools from Python
+
+From the project root run `.\.venv\Scripts\python.exe mcp_client.py`. The [client](mcp_client.py) starts its server with the same Python interpreter. No separate server terminal or Gemini credentials are needed.
+
+1. The outer `async with` opens the subprocess streams. The inner one manages the MCP session.
+2. `await session.initialize()` performs the handshake.
+3. `await session.list_tools()` returns tool descriptions and input schemas. Look for `get_table_info` with a required `table_name` and `list_tables` with no required arguments.
+
+The saved client passed local discovery. It stops before executing either tool. For revision, explain why a tool name can appear in the output even when its function has never run.
+
 ## Next steps
 
-1. Write a reusable Python MCP client to discover and call both tools.
+1. Inside the session, after the discovery loop, use `session.call_tool()` to request the table list and employee schema. Check for errors before reading results.
 2. Connect the client to LiteLLM. Replace the sample function with read-only BigQuery schema lookup and test a missing table.
 3. Add bounded row previews, error handling and tests before introducing generated SQL.
 
