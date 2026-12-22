@@ -23,6 +23,28 @@ async def main():
                 print("Tool Name:", tool.name)
                 print("Description:", tool.description)
                 print("Schema:", tool.inputSchema)
+            tables = await session.call_tool(
+                "list_tables", {}
+            )
+
+            if tables.isError:
+                print(tables.content)
+                return
+
+            print("Tables:", [
+                item.text for item in tables.content
+            ])
+
+            info = await session.call_tool(
+                "get_table_info",
+                {"table_name": "employee"}
+            )
+
+            if info.isError:
+                print(info.content)
+                return
+
+            print("Schema result:", info.content[0].text)
 
 
 if __name__ == "__main__":

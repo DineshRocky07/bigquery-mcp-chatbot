@@ -82,12 +82,14 @@ From the project root run `.\.venv\Scripts\python.exe mcp_client.py`. The [clien
 2. `await session.initialize()` performs the handshake.
 3. `await session.list_tools()` returns tool descriptions and input schemas. Look for `get_table_info` with a required `table_name` and `list_tables` with no required arguments.
 
-The saved client passed local discovery. It stops before executing either tool. For revision, explain why a tool name can appear in the output even when its function has never run.
+4. After discovery, the client calls both tools. It checks isError before reading each reply. The list arrives as text items, while the schema arrives as JSON text in a single item.
+
+Verified locally with the saved client. The three sample tables are employee, department and salary. The employee columns are id, name and department. For revision, explain why a tool name can appear in the output even when its function has never run.
 
 ## Next steps
 
-1. Inside the session, after the discovery loop, use `session.call_tool()` to request the table list and employee schema. Check for errors before reading results.
+1. Map each discovered tool name, description and input schema to the LiteLLM function format.
 2. Connect the client to LiteLLM. Replace the sample function with read-only BigQuery schema lookup and test a missing table.
 3. Add bounded row previews, error handling and tests before introducing generated SQL.
 
-The next project will use LangChain to revisit tool definitions and orchestration. Compare how the framework handles the message history, tool calls and results you can see here.
+Version 2 of this chatbot will use LangChain to revisit tool definitions and orchestration. Compare how the framework handles the message history, tool calls and results you can see here.
