@@ -4,6 +4,88 @@ A terminal assistant for exploring one BigQuery dataset. Gemini selects tools th
 
 **Start with [agent.py](agent.py).** The older [main.py](main.py) and [tools.py](tools.py) are learning exercises with hardcoded sample data.
 
+## High-level design
+
+**Where does MCP connect?** The chatbot is the host. Its MCP client starts a second Python process on the same machine. The processes exchange JSON-RPC messages over standard input and output (stdio). Only the Python code contacts BigQuery. Gemini requests a named tool through LiteLLM.
+
+```mermaid
+flowchart TB
+    U["You in PowerShell"]
+    subgraph Host["Local process 1 - Python chatbot"]
+        A["agent.py - question and history"]
+        L["LiteLLM - model adapter"]
+        C["mcp_client.py - ClientSession"]
+        R["review - local approval"]
+        E["Warehouse - recheck and execute"]
+    end
+    subgraph Server["Local process 2 - MCP server"]
+        S["mcp_server.py - FastMCP"]
+        D["Demo schemas"]
+        W["Warehouse - metadata and dry run"]
+    end
+    G["Gemini API"]
+    B[("Google BigQuery")]
+    U -->|Question| A
+    A <-->|Messages and tool requests| L
+    L <-->|HTTPS| G
+    A <-->|Discover and call tools| C
+    C <-->|MCP over stdio| S
+    S -->|Demo| D
+    S -->|Live| W
+    W <-->|Schema or scan estimate| B
+    A -->|SQL plan| R
+    U -->|RUN| R
+    R -->|Approved plan| E
+    E <-->|Capped query and rows| B
+    E -->|Rows in terminal| U
+```
+
+Both copies of `Warehouse` use [bigquery_service.py](bigquery_service.py). The server can inspect metadata and estimate a scan. Only the local agent's `review()` path calls `query(execute=True)`. The Gemini key authenticates model requests. Google Application Default Credentials authenticate BigQuery requests.
+
+## MCP data flow
+
+Trace the example **Show the five latest salary payments**. The table and column names below are illustrations. This sequence shows live mode after the user accepts metadata sharing with `SHARE`. The client and server are grouped into a single participant here so the model turns and approval step fit on screen.
+
+```mermaid
+sequenceDiagram
+    actor U as You
+    participant A as Agent
+    participant G as Gemini
+    participant M as MCP client and server
+    participant B as BigQuery
+    A->>M: Start subprocess and initialize session
+    A->>M: tools/list
+    M-->>A: Names, descriptions and input schemas
+    U->>A: Show the five latest salary payments
+    A->>G: Question and available functions
+    G-->>A: Request get_table_info for salary
+    A->>M: tools/call with table name
+    M->>B: Fetch table metadata
+    B-->>M: Column names and types
+    M-->>A: Schema
+    A->>G: Tool result with matching call ID
+    G-->>A: Request plan_query ordered by paid_at
+    A->>M: Preview selected columns, limit 5
+    M->>B: Check schema and dry-run SELECT
+    B-->>M: Estimated bytes
+    M-->>A: Validated plan within budget
+    A-->>U: Show SQL, scan estimate and cap
+    alt User types RUN
+        U->>A: RUN
+        A->>B: Recheck plan and execute if unchanged
+        B-->>A: Up to five rows
+        A-->>U: Display rows locally
+    else User declines
+        A-->>U: Stop after dry run
+    end
+```
+
+### Three checks for revision
+
+1. **How does Gemini learn which tools exist?** [connect()](mcp_client.py) starts the server and initializes the session. [get_tools()](agent.py) converts MCP definitions into LiteLLM function schemas. Discovery alone reads no BigQuery data.
+2. **Which messages reach Gemini?** The question, recent conversation, tool descriptions and requested metadata can reach the model. A schema question can finish here. The model can also ask for `list_tables` before choosing a table.
+3. **Where do the rows go?** [plan_query()](mcp_server.py) returns a plan to the agent. The agent prints query results locally and keeps only a status summary in history. Without `RUN`, there is no execution. Demo mode stops after showing SQL.
+
 ## Try it in PowerShell
 
 Use Python 3.12 and run commands from this repository. On a fresh checkout, create a virtual environment and install the dependencies.
@@ -56,16 +138,6 @@ The sample dataset contains schemas only. Demo mode prints a proposed statement 
 - Model interpretations can be wrong. Check filters, units, columns and ranking before typing RUN. A query timeout does not guarantee cancellation of a submitted job. Check BigQuery job history before retrying.
 
 ## Follow a question through the code
-
-```text
-Terminal question
-  -> agent.py -> LiteLLM -> Gemini
-  <- tool name + JSON arguments
-  -> mcp_client.py -> stdio -> mcp_server.py
-                                -> demo schemas or bigquery_service.py
-  <- table names or columns -> Gemini -> answer or another tool call
-  <- query plan -> local SQL review -> optional BigQuery job -> local rows
-```
 
 ### 1. Process and session · [mcp_client.py](mcp_client.py)
 
