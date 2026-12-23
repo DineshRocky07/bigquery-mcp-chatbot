@@ -354,3 +354,22 @@ SELECT COUNT(*) AS value FROM `sample-project.demo.employee` LIMIT 10
 The limit applies to output rows. COUNT covers all input rows. For average salary, use `table_name="salary", operation="avg", metric="amount"`. The demo rejects `delete` and unknown columns.
 
 The tool returns SQL, the validated request options and a scan estimate (null in demo). It returns no rows. For future approval, display the tool result directly and keep execution outside the model.
+
+### V2 total row counts
+
+In [v2/agent.py](v2/agent.py), read the last line of the loop as three steps.
+
+```python
+messages = response["messages"]
+reply = answer(messages)
+print("Assistant:", reply)
+```
+
+For "How many rows are in employee?", the messages contain the question, tool requests, tool replies and the model's final text. The count comes later.
+
+1. Search backwards for the latest `plan_query` reply. Stop at the latest user question so an old plan cannot run again. Without a plan, return the model's final text.
+2. Read the original request from `msg.artifact["structured_content"]["request"]`. Reject missing plans, operations other than count, grouping and last-month filters.
+3. Demo mode stops here. In live mode the CLI automatically calls `Warehouse.query` with the table name, count operation and execution enabled. The service rebuilds SQL, checks the estimated scan and applies the billing cap. Reads may incur charges. V2 sends questions and schema metadata to Gemini without the V1 consent prompt.
+4. A simulated result `{"rows": [{"value": 56}]}` gives `rows[0]["value"] == 56`. Python formats the answer locally. This counts rows, which can include duplicate employees.
+
+Use a development dataset with read-only data permissions. The CLI currently handles only one total count per turn. Unsupported filters omitted by the model cannot be detected by this helper.
