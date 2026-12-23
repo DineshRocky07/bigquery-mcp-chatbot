@@ -270,3 +270,31 @@ These tests require no Google credentials. Passing them does not establish acces
 Review the earlier commits for [chat memory](https://github.com/DineshRocky07/bigquery-mcp-chatbot/commit/6463ea4), [manual function calling](https://github.com/DineshRocky07/bigquery-mcp-chatbot/commit/a26baf6), [MCP server](https://github.com/DineshRocky07/bigquery-mcp-chatbot/commit/cf50f6f), [MCP client](https://github.com/DineshRocky07/bigquery-mcp-chatbot/commit/c4bb15c) and [bounded tool loop](https://github.com/DineshRocky07/bigquery-mcp-chatbot/commit/cd351bf). The original examples used a different response format.
 
 For V2, keep the server and BigQuery service as a comparison point. Try replacing the adapter and model loop with LangChain, then move conversation state into LangGraph. Keep the local approval boundary and run the same failure cases. A useful revision exercise is to draw the exact messages that cross the model boundary and explain which data stays local.
+
+### V2 module 01 · LangChain and LiteLLM
+
+Run these commands in the repository root with the existing virtual environment. The V2 requirements include the V1 pins so the two versions can share the same server.
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r v2/requirements.txt
+.\.venv\Scripts\python.exe -m pip check
+$env:LITELLM_LOCAL_MODEL_COST_MAP = "True"
+$env:LANGSMITH_TRACING = "false"
+.\.venv\Scripts\python.exe v2/model.py
+```
+
+The last command calls Gemini and can use API quota. The environment settings affect the current terminal. The first selects bundled pricing data, which may lag provider updates. The second turns off LangSmith tracing for this exercise. Remove these overrides or open a new terminal to return to your previous settings.
+
+| What to inspect in [model.py](v2/model.py) | Why it matters |
+| --- | --- |
+| `load_dotenv()` and the key mapping | Read configuration locally and expose the Gemini key under LiteLLM's expected variable name. |
+| `ChatLiteLLM` | Wrap a LiteLLM model in LangChain's chat interface. |
+| `invoke()` | Submit one question and receive an AIMessage. There is no agent loop in this exercise. |
+| `response.text` | Return full text. Indexing a string with `[0]` prints only its first character. |
+| `response.usage_metadata` | Inspect token counts if the provider supplied them. |
+
+**Debugging notes.** A timeout fetching model prices is separate from a model request. An offline test reproduced a Pydantic serialization warning with a local LangChain tracer. Temporarily disabling tracing isolates that path without hiding unrelated warnings.
+
+**Dependency check.** The newer wrapper brought in MCP 2, while V1 imports FastMCP from MCP 1. This environment uses langchain-litellm 0.11.1 with MCP 1.30.0. Test adapter discovery as well as running pip check. Package metadata alone did not catch the incompatible import.
+
+For revision, explain the difference between LangChain's AIMessage and LiteLLM's raw response. Then try switching from invoke to ainvoke inside an async function.

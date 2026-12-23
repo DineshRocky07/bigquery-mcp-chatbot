@@ -1,0 +1,4 @@
+-r ../requirements.txt
+langchain==1.7.1
+langchain-litellm==0.11.1
+langchain-mcp-adapters==0.3.1
