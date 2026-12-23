@@ -298,3 +298,5 @@ The last command calls Gemini and can use API quota. The environment settings af
 **Dependency check.** The newer wrapper brought in MCP 2, while V1 imports FastMCP from MCP 1. This environment uses langchain-litellm 0.11.1 with MCP 1.30.0. Test adapter discovery as well as running pip check. Package metadata alone did not catch the incompatible import.
 
 For revision, explain the difference between LangChain's AIMessage and LiteLLM's raw response. Then try switching from invoke to ainvoke inside an async function.
+
+**Module 01 checkpoint.** The script now prints the complete answer with `response.text` and reports `response.usage_metadata`. A simulated LiteLLM response verified both fields. The script currently sends its question on import. Before reusing the model in a prompt chain, move the example invocation and both print statements under `if __name__ == "__main__":` so importing the model makes no extra request.

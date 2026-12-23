@@ -17,4 +17,5 @@ response = llm.invoke(
     "explain what is bigquery and how to use it"
 )
 
-print(response.content[0])
+print(response.text)
+print(response.usage_metadata)
