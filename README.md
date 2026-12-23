@@ -300,3 +300,11 @@ The last command calls Gemini and can use API quota. The environment settings af
 For revision, explain the difference between LangChain's AIMessage and LiteLLM's raw response. Then try switching from invoke to ainvoke inside an async function.
 
 **Module 01 checkpoint.** The script now prints the complete answer with `response.text` and reports `response.usage_metadata`. A simulated LiteLLM response verified both fields. The script currently sends its question on import. Before reusing the model in a prompt chain, move the example invocation and both print statements under `if __name__ == "__main__":` so importing the model makes no extra request.
+
+### V2 calculator · first MCP server
+
+[server.py](v2/server.py) registers the integer addition tool with FastMCP. From the repository root use `python -m v2.server`. Inside the v2 folder use `python .\server.py`. The -m flag takes a dotted module name. Running a script directly takes a file path.
+
+The stdio server waits for messages. Ctrl+C can end it with KeyboardInterrupt. An MCP client normally launches its own server subprocess. It initializes the session, lists tools, then calls a tool with named arguments.
+
+Local checks discovered add, returned 15 for 10 plus 5 and zero for -4 plus 4, and rejected a request missing b. The calculator requires no Gemini or BigQuery access.
