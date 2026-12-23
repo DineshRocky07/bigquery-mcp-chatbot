@@ -301,14 +301,6 @@ For revision, explain the difference between LangChain's AIMessage and LiteLLM's
 
 **Module 01 checkpoint.** The script now prints the complete answer with `response.text` and reports `response.usage_metadata`. A simulated LiteLLM response verified both fields. The example invocation and print statements now run under `if __name__ == "__main__":` so importing the model makes no extra request.
 
-### V2 calculator · first MCP server
-
-[server.py](v2/server.py) registers the integer addition tool with FastMCP. From the repository root use `python -m v2.server`. Inside the v2 folder use `python .\server.py`. The -m flag takes a dotted module name. Running a script directly takes a file path.
-
-The stdio server waits for messages. Ctrl+C can end it with KeyboardInterrupt. An MCP client normally launches its own server subprocess. It initializes the session, lists tools, then calls a tool with named arguments.
-
-Local checks discovered add, returned 15 for 10 plus 5 and zero for -4 plus 4, and rejected a request missing b. The calculator requires no Gemini or BigQuery access.
-
 ### V2 prompt chain and MCP adapters
 
 Run these from the repository root with the virtual environment active.
@@ -316,9 +308,25 @@ Run these from the repository root with the virtual environment active.
 | Command | What to trace |
 | --- | --- |
 | `python v2/chain.py` | [The prompt](v2/prompts.py) turns a dictionary into messages. [The chain](v2/chain.py) passes those messages to the model with `prompt \| llm`. This call uses Gemini quota. |
-| `python -m v2.client` | [The calculator client](v2/client.py) starts the adjacent server, discovers add and requests 10 + 5. |
 | `python -m v2.mcp_tools` | [The adapter exercise](v2/mcp_tools.py) imports the root MCP connection, converts the BigQuery server tools to LangChain tools and explicitly calls list_tables. Set `$env:BQ_MODE="demo"` in PowerShell first for sample data. |
 
 The adapter makes tools callable. The exercise still chooses a tool by name. The next step is to let an agent choose between list_tables and get_table_info while the MCP session remains open. Keep SQL execution under local approval.
 
 For an independent calculator walkthrough, see [MCP Learning Lab](https://github.com/DineshRocky07/mcp-learning-lab).
+
+### V2 metadata agent
+
+Run `python -m v2.agent` from the repository root with `$env:BQ_MODE="demo"`. This exercise calls Gemini. Keep demo mode on for this version. It does not yet include V1's live metadata consent prompt or SQL review.
+
+[The agent](v2/agent.py) prints every discovered tool. Its allowlist exposes only `list_tables` and `get_table_info` to the model. The server's `plan_query` is excluded.
+
+Follow "What tables are available?" through four messages.
+
+1. **Human** supplies the question.
+2. **AI** requests the list_tables tool.
+3. **Tool** carries the MCP server's reply and matching call ID.
+4. **AI** explains the available tables.
+
+`create_agent()` builds the workflow. `ainvoke()` runs it. LangChain routes calls and keeps messages together during that run. The adapter forwards the selected tool to the MCP session. This version accepts one question per process. A follow-up needs a persistent session and a conversation identifier.
+
+A local check used simulated model replies and the real demo MCP server to verify the tool allowlist, returned metadata and final answer.
