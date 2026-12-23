@@ -1,6 +1,6 @@
 # BigQuery AI Chatbot
 
-Choose **V2** for a LangChain chat with automatic total row counts or **V1** for manual SQL review. Both use the same local MCP server. Each installation connects to one configured dataset at a time.
+Choose **V2** for a LangChain chat with automatic validated reads or **V1** for manual SQL review. Both use the same local MCP server. Each installation connects to one configured dataset at a time.
 
 ## V2 local setup on Windows
 
@@ -29,7 +29,7 @@ $env:BQ_MODE="live"
 .\.venv\Scripts\python.exe mcp_client.py
 ```
 
-3. For chat, set `GOOGLE_API_KEY` and a Gemini `MODEL_NAME` in `.env`. **V2 sends questions and schema metadata to Gemini and automatically runs eligible total counts.** Only use approved datasets. Model and query usage can incur charges. Set `BQ_MAX_BYTES_BILLED` to your per-query scan cap.
+3. For chat, set `GOOGLE_API_KEY` and a Gemini `MODEL_NAME` in `.env`. **V2 sends questions and schema metadata to Gemini and automatically runs eligible read queries.** Only use approved datasets. Model and query usage can incur charges. Set `BQ_MAX_BYTES_BILLED` to your per-query scan cap.
 
 ```powershell
 .\.venv\Scripts\python.exe -m v2.agent
@@ -407,8 +407,15 @@ print("Assistant:", reply)
 For "How many rows are in employee?", the messages contain the question, tool requests, tool replies and the model's final text. The count comes later.
 
 1. Search backwards for the latest `plan_query` reply. Stop at the latest user question so an old plan cannot run again. Without a plan, return the model's final text.
-2. Read the original request from `msg.artifact["structured_content"]["request"]`. Reject missing plans, operations other than count, grouping and last-month filters.
-3. Demo mode stops here. In live mode the CLI automatically calls `Warehouse.query` with the table name, count operation and execution enabled. The service rebuilds SQL, checks the estimated scan and applies the billing cap. Reads may incur charges. V2 sends questions and schema metadata to Gemini without the V1 consent prompt.
+2. Read the original request from `msg.artifact["structured_content"]["request"]`. The BigQuery service validates the requested operation and schema.
+3. Demo mode stops here. In live mode the CLI automatically calls `Warehouse.query` with the structured request and execution enabled. The service rebuilds SQL, checks the estimated scan and applies the billing cap. Reads may incur charges. V2 sends questions and schema metadata to Gemini without the V1 consent prompt.
 4. A simulated result `{"rows": [{"value": 56}]}` gives `rows[0]["value"] == 56`. Python formats the answer locally. This counts rows, which can include duplicate employees.
 
-Use a development dataset with read-only data permissions. The CLI currently handles only one total count per turn. Unsupported filters omitted by the model cannot be detected by this helper.
+Use a development dataset with read-only data permissions. The CLI runs the latest plan for each turn. Unsupported filters omitted by the model cannot be detected by this helper.
+
+
+### V2 results and troubleshooting
+
+Ask for a total, average, minimum, maximum, count, grouped breakdown or ordered preview. For example, try "Show total salary by department" if those columns exist. The agent passes the MCP request options to the same validated query builder as V1. [results.py](v2/results.py) formats the returned rows locally. The displayed values are kept out of the model history.
+
+The CLI reuses a BigQuery client across reads and prints elapsed time per question. Its 60-second timeout covers agent planning. Startup and local BigQuery execution are separate. Use `exit` to finish. If a question stalls, test `python mcp_client.py` separately to check MCP and metadata access without Gemini.
