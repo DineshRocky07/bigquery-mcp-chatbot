@@ -1,0 +1,22 @@
+services:
+  chatbot:
+    build: .
+    image: bigquery-mcp-chatbot:local
+    init: true
+    ports:
+      - "127.0.0.1:${CHAT_PORT:-8502}:8501"
+    environment:
+      GOOGLE_APPLICATION_CREDENTIALS: /run/secrets/google-adc.json
+    volumes:
+      - type: bind
+        source: ./.env
+        target: /app/.env
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${ADC_FILE:-${APPDATA:-${HOME}/.config}/gcloud/application_default_credentials.json}
+        target: /run/secrets/google-adc.json
+        read_only: true
+        bind:
+          create_host_path: false

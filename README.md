@@ -13,6 +13,8 @@ Explore a BigQuery dataset in plain English. Both versions use the same local MC
 
 ## Optional V2 web chat
 
+See [portfolio settings](COMMANDS.md#portfolio-recordings) to limit the UI to one dataset or [Docker Desktop](COMMANDS.md#docker-desktop) for container commands.
+
 From the project root with a Python 3.12 virtual environment named `.venv`, use PowerShell:
 
 ```powershell

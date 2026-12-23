@@ -36,3 +36,26 @@ python -m shared.mcp_client
 Choose a chat command from the table. V1 asks for approval before a live read. V2 executes validated reads automatically. The UI uses live data only. Click **Connect Google Cloud** and select a project and dataset. The local Google login applies to the whole app.
 
 To return the terminal to demo mode run `$env:BQ_MODE="demo"`. If an older Streamlit process is running after this folder change, stop it with Ctrl+C and relaunch from the repository root.
+
+## Portfolio recordings
+
+Set `BQ_PORTFOLIO_ONLY=true` in the local .env alongside GCP_PROJECT_ID, BQ_DATASET_ID and an optional BQ_DATASET_LABEL. Restart Streamlit and connect. The dashboard skips project and dataset enumeration and uses only the configured dataset. The setting controls the UI, not Google permissions. Other users with access to the project may still see resources through Google Cloud. Keep private IDs, credentials, terminal logs and unrelated tabs out of screenshots. Switch the setting to false to restore discovery.
+
+## Docker Desktop
+
+Use Linux containers. Build from this directory. The image contains Python source and tests. Neither Google credentials nor .env belong in the image.
+
+```powershell
+docker compose config --quiet
+docker compose build
+docker run --rm -e BQ_MODE=demo bigquery-mcp-chatbot:local python -m unittest discover -s tests
+```
+
+For the local dashboard, configure .env and authenticate on the host with `gcloud auth application-default login`. Compose mounts those two files read-only. For a nonstandard ADC path, set `$env:ADC_FILE` to the absolute path of the authorized local JSON file. Do not paste credentials into the Dockerfile or commit them.
+
+```powershell
+docker compose up -d
+docker compose ps
+```
+
+Open [the local dashboard](http://127.0.0.1:8502). Only the host loopback interface is published. Stop it with `docker compose down`. If Docker Desktop is unresponsive, check `docker info` before rebuilding. The regular Python launcher works without Docker.

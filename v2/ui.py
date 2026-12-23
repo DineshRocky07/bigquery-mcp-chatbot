@@ -4,6 +4,8 @@ import os
 from html import escape
 
 import streamlit as st
+from dotenv import dotenv_values
+from pathlib import Path
 
 from google.auth.exceptions import DefaultCredentialsError, RefreshError
 from v2.dashboard import Source, ask
@@ -26,6 +28,14 @@ border:1px solid #74ebce55;border-radius:50%;box-shadow:0 0 0 22px #8ef9da15,0 0
 [data-testid="stChatMessage"] {border-radius:16px;padding:1rem}
 </style>""")
 state = st.session_state
+# A running Streamlit process may still have earlier dotenv values in os.environ.
+local = dotenv_values(Path(__file__).resolve().parents[1] / ".env")
+restricted = str(local.get("BQ_PORTFOLIO_ONLY", os.getenv("BQ_PORTFOLIO_ONLY", "false"))).lower() == "true"
+pinned = (local.get("GCP_PROJECT_ID"), local.get("BQ_DATASET_ID")) if restricted else None
+if restricted and not all(pinned):
+    st.error("Set GCP_PROJECT_ID and BQ_DATASET_ID for portfolio mode.")
+    st.stop()
+
 
 
 def clear_data():
@@ -48,6 +58,8 @@ def failure(error, step="Chat"):
 
 
 def dataset_label(name):
+    if restricted:
+        return local.get("BQ_DATASET_LABEL") or name
     if project == os.getenv("GCP_PROJECT_ID") and name == os.getenv("BQ_DATASET_ID"):
         return os.getenv("BQ_DATASET_LABEL") or name
     return name
@@ -57,7 +69,8 @@ def preferred(names, default):
     return names.index(default) if default in names else (0 if names else None)
 
 
-if "live_catalog" not in state:
+if "live_catalog" not in state or state.get("pinned") != pinned:
+    state.pinned = pinned
     state.live_catalog = None
     state.projects = []
     state.datasets = []
@@ -72,7 +85,7 @@ with st.sidebar:
     st.divider()
     st.subheader("Google Cloud", anchor=False)
     st.caption("Uses the Google credentials on this computer. For local use only.")
-    if st.button("Connect Google Cloud" if not state.live_catalog else "Refresh projects",
+    if st.button("Connect Google Cloud" if not state.live_catalog else "Reconnect",
                  type="primary", width="stretch"):
         clear_data()
         state.live_catalog = None
@@ -82,9 +95,10 @@ with st.sidebar:
         for key in ("selected_project", "selected_dataset"):
             state.pop(key, None)
         try:
-            with st.spinner("Finding accessible projects…"):
+            with st.spinner("Connecting to Google Cloud…"):
                 state.live_catalog = Catalog()
-                state.projects = state.live_catalog.projects()
+                if not restricted:
+                    state.projects = state.live_catalog.projects()
         except Exception as error:
             if state.live_catalog:
                 st.warning("Project listing unavailable. Enter your project ID below.")
@@ -93,7 +107,10 @@ with st.sidebar:
 
     catalog = state.live_catalog
     project = dataset = None
-    if catalog:
+    if catalog and restricted:
+        project, dataset = pinned
+        st.subheader(dataset_label(dataset), anchor=False)
+    elif catalog:
         default = os.getenv("GCP_PROJECT_ID") or catalog.default
         projects = state.projects or ([default] if default else [])
         project = st.selectbox("Project", projects, index=preferred(projects, default),
@@ -135,7 +152,8 @@ with st.sidebar:
     connected = state.loaded and source is not None
     if connected:
         st.success("Connected to BigQuery")
-        st.caption(f"Dataset ID · {source.project}.{source.dataset}")
+        if not restricted:
+            st.caption(f"Dataset ID · {source.project}.{source.dataset}")
     st.divider()
     st.caption("Only AI chat sends questions and schema metadata to Gemini. Model calls and live reads may incur charges.")
     consent = st.checkbox("Allow sharing with Gemini", key="consent", disabled=not connected)
@@ -201,13 +219,13 @@ with chat:
         with st.chat_message("user"):
             st.text(turn["question"])
         with st.chat_message("assistant"):
-            st.text(turn["text"])
+            st.text(turn["text"].replace(source.project + ".", "") if restricted else turn["text"])
             if "grid" in turn:
                 st.dataframe(turn["grid"], hide_index=True, width="stretch")
             plan = turn.get("plan")
             if plan:
                 with st.expander("SQL and scan estimate", expanded=False):
-                    st.code(plan["sql"], language="sql")
+                    st.code(plan["sql"].replace(source.project + ".", "") if restricted else plan["sql"], language="sql")
                     st.caption(f"Estimate {plan['estimated_bytes']:,} bytes · Cap {plan['max_bytes_billed']:,} bytes")
             result = turn.get("result")
             if result:

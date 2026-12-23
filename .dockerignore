@@ -1,0 +1,21 @@
+# Only source files and dependency manifests belong in the build context.
+**
+!Dockerfile
+!app.py
+!requirements.txt
+!requirements-ui.txt
+!shared/
+!shared/*.py
+!v1/
+!v1/*.py
+!v2/
+!v2/*.py
+!v2/requirements.txt
+!tests/
+!tests/*.py
+**/__pycache__/
+**/*.pyc
+**/.env*
+**/*.json
+**/*.pem
+**/*.key
