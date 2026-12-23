@@ -419,3 +419,9 @@ Use a development dataset with read-only data permissions. The CLI runs the late
 Ask for a total, average, minimum, maximum, count, grouped breakdown or ordered preview. For example, try "Show total salary by department" if those columns exist. The agent passes the MCP request options to the same validated query builder as V1. [results.py](v2/results.py) formats the returned rows locally. The displayed values are kept out of the model history.
 
 The CLI reuses a BigQuery client across reads and prints elapsed time per question. Its 60-second timeout covers agent planning. Startup and local BigQuery execution are separate. Use `exit` to finish. If a question stalls, test `python mcp_client.py` separately to check MCP and metadata access without Gemini.
+
+### V2 model usage per question
+
+[monitoring.py](v2/monitoring.py) scans backward to the latest human message and adds the reported token counts from each AI reply, including tool requests. Previous turns are excluded, though history sent again in the current request contributes input tokens. LiteLLM estimates USD from the model name and input/output counts. This excludes BigQuery charges and may differ from provider billing. Missing usage or pricing is reported as unavailable.
+
+Call `answer()` once per question because it can execute a database read. Pass the same message list to `usage_summary()` for local accounting.

@@ -11,6 +11,7 @@ from bigquery_service import Warehouse
 from mcp_client import connect
 from v2.model import llm
 from v2.results import format_rows
+from v2.monitoring import usage_summary
 
 
 @lru_cache(maxsize=1)
@@ -120,8 +121,17 @@ async def main():
                 continue
 
             reply = answer(response["messages"])
-            print(f"Assistant: {reply}")
-            print(f"Elapsed  {time.perf_counter() - started:.1f}s")
+
+            usage = usage_summary(
+                response["messages"],
+                llm.model
+            )
+
+            print(f"\nAssistant: {reply}")
+            print("-" * 55)
+            print(usage)
+            print(f"Elapsed: {time.perf_counter() - started:.1f}s")
+            print("-" * 55)
 
 
 if __name__ == "__main__":
