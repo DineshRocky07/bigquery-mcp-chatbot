@@ -67,7 +67,7 @@ gcloud auth application-default login
 | LangChain CLI | `python -m v2.agent` | Set `GCP_PROJECT_ID` and `BQ_DATASET_ID` in .env and run `$env:BQ_MODE="live"` in this shell first. |
 | Manual approval CLI | `python -m v1.agent` | Same live settings. Review the proposed SQL before typing `RUN`. |
 
-In Query Studio, **List tables**, **Show columns** and **Count rows** work without Gemini. Count rows runs a capped BigQuery read. Enable Gemini sharing for free-text chat. [Portfolio mode](COMMANDS.md#portfolio-recordings) limits the UI to a single configured dataset for recordings.
+In Query Studio, **List tables**, **Show columns** and **Count rows** work without Gemini. Count rows runs a capped BigQuery read. Use **Allow sharing with Gemini** below the dashboard title for free-text chat. It starts off and resets when the dataset changes. [Portfolio mode](COMMANDS.md#portfolio-recordings) limits the UI to a single configured dataset for recordings.
 
 ## How the agent works
 

@@ -127,3 +127,17 @@ Call `answer()` once per question because it can execute a database read. Pass t
 ### BigQuery job usage
 
 The CLI waits for the read to finish before displaying processed MiB, billed MiB and cache status. The earlier dry-run estimate is separate. A cache hit can show zero processed and billed bytes even when the query returns an answer. Billed bytes measure data volume. They do not tell you the final invoice amount. Run the same aggregate twice to compare both jobs. Even the first run can use an existing cached result.
+
+## Future design exercise · BigQuery as a specialist agent
+
+This is a proposed extension. The current V2 app runs a single LangChain agent.
+
+Imagine a user asks, "Compare salary totals by department and prepare a chart."
+
+1. A coordinator passes the question and a session-scoped dataset reference to the BigQuery specialist. The application controls credentials, consent, permissions and the scan limit.
+2. The specialist uses the existing MCP tools to validate the columns and plan a grouped sum. The local Python service executes the validated read.
+3. A local chart function plots the grouped rows. A reporting agent can draft a summary if the user separately approves sharing those aggregates with its model.
+
+Keep the chart step deterministic. Add a second agent when a separate task requires reasoning, such as explaining differences or drafting an audience-specific report. A shared Python package can serve one application. For separate projects, expose a narrow tool interface and keep authentication and query execution behind it.
+
+**Boundary to remember:** the current Gemini toggle covers chat questions, recent context, schema metadata and plans. It does not authorize sending database rows or aggregates to other agents. Never put credentials or unrestricted SQL into coordinator messages.

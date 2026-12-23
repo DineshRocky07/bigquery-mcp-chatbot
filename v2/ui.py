@@ -26,6 +26,26 @@ border:1px solid #74ebce55;border-radius:50%;box-shadow:0 0 0 22px #8ef9da15,0 0
 [data-testid="stMetric"] {border:1px solid #8496aa40;border-radius:14px;padding:12px 16px}
 [data-testid="stMetricValue"] {font-size:1.32rem;font-weight:650}
 [data-testid="stChatMessage"] {border-radius:16px;padding:1rem}
+.st-key-gemini_access {
+  border: 1px solid #92b3c5; border-left: 5px solid #14766e; border-radius: 16px;
+  background: linear-gradient(105deg,#f0faf8,#f5f9ff);
+  padding: 1rem 1.2rem; margin-bottom: .4rem;
+}
+.st-key-gemini_access [data-testid="stWidgetLabel"] p,
+.st-key-gemini_access label p {
+  color:#102c43 !important;font-size:1.06rem !important;font-weight:700 !important;
+  opacity:1 !important;line-height:1.4
+}
+.sharing-info {color:#203f54;font-size:1rem;line-height:1.55}
+.sharing-info strong {color:#102c43}
+.share-status {display:inline-flex;align-items:center;gap:.45rem;font-size:.82rem;
+  border:1px solid #b2c6d7;border-radius:2rem;background:#e2edf7;
+  color:#1d405e;font-weight:700;padding:.27rem .76rem}
+.share-status.on {background:#cdf4e4;border-color:#76c5ad;color:#075241}
+.share-status:before {content:"";width:.52rem;height:.52rem;border-radius:100%;background:currentColor}
+.sharing-help {color:#304f65;font-size:.95rem;margin-top:.48rem;line-height:1.45}
+.st-key-gemini_access label:focus-within {outline:3px solid #126d78;outline-offset:4px;border-radius:4px}
+@media(max-width:650px){.st-key-gemini_access {padding:.9rem}.hero {padding:1.2rem}}
 </style>""")
 state = st.session_state
 # A running Streamlit process may still have earlier dotenv values in os.environ.
@@ -154,9 +174,6 @@ with st.sidebar:
         st.success("Connected to BigQuery")
         if not restricted:
             st.caption(f"Dataset ID · {source.project}.{source.dataset}")
-    st.divider()
-    st.caption("Only AI chat sends questions and schema metadata to Gemini. Model calls and live reads may incur charges.")
-    consent = st.checkbox("Allow sharing with Gemini", key="consent", disabled=not connected)
 
 turns = state.turns
 tables = state.objects
@@ -164,6 +181,23 @@ description = "Explore your data with read-only queries and a per-query scan cap
 label = dataset_label(source.dataset) if connected else "Live BigQuery"
 st.html(f"""<div class="hero"><small>QUERY STUDIO &nbsp; · &nbsp; {escape(label)}</small>
 <h1>BigQuery Assistant</h1><p>{description}</p></div>""")
+
+with st.container(key="gemini_access"):
+    control, details = st.columns([2, 3], vertical_alignment="center")
+    with control:
+        consent = st.toggle("Allow sharing with Gemini", key="consent", disabled=not connected)
+        status = "Sharing on" if consent else "Sharing off"
+        hint = ("Connect Google Cloud to enable AI chat." if not connected else
+                "Turn off to pause AI chat." if consent else "Quick actions work without Gemini.")
+        st.html(f'<span class="share-status {"on" if consent else "off"}">{status}</span>'
+                f'<div class="sharing-help">{hint}</div>')
+    with details:
+        st.html("""<div class="sharing-info">
+        <strong>What gets shared?</strong><br>
+        AI chat sends questions, recent chat context, table and column details, and query plans to Gemini.
+        Query results stay local.<br>
+        <strong>Costs</strong> &nbsp; Model calls and live BigQuery reads may incur charges.
+        </div>""")
 
 cards = st.columns(4)
 cards[0].metric("Tables found", len(tables) if connected else "—")
@@ -194,9 +228,7 @@ with chat:
     ready = connected and consent and all(os.getenv(k) for k in ("GOOGLE_API_KEY", "MODEL_NAME"))
     if not connected:
         st.info("Select Connect Google Cloud in the sidebar. New here? Open Setup & costs for sign-in instructions.")
-    elif not consent:
-        st.info("Quick actions work without Gemini. Enable sharing in the sidebar for AI chat.")
-    elif not ready:
+    elif consent and not ready:
         st.warning("Add GOOGLE_API_KEY and MODEL_NAME to .env and restart for AI chat.")
 
     if tables:
