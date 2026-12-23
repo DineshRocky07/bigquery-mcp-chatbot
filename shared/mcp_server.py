@@ -5,7 +5,7 @@ from typing import Any
 
 from mcp.server.fastmcp import FastMCP
 
-from bigquery_service import Warehouse, compile_query
+from shared.bigquery_service import Warehouse, compile_query
 
 mcp = FastMCP("BigQueryAssistant")
 SAMPLES = {

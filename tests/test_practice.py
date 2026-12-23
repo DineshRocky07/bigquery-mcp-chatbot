@@ -4,7 +4,7 @@ from unittest.mock import Mock
 
 from google.api_core.exceptions import Conflict
 
-from seed_practice import fixtures, seed
+from shared.seed_practice import fixtures, seed
 
 
 class TestPractice(TestCase):

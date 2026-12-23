@@ -4,9 +4,9 @@ import os
 import time
 from dataclasses import dataclass
 
-import agent as manual
-from bigquery_service import Warehouse
-from mcp_client import connect
+from shared.instructions import SYSTEM
+from shared.bigquery_service import Warehouse
+from shared.mcp_client import connect
 
 
 @dataclass(frozen=True)
@@ -55,56 +55,38 @@ def model_stats(usages):
     return stats
 
 
-async def get_reply(source, version, turns, question):
-    from litellm import acompletion
+async def get_reply(source, turns, question):
     usages = []
     context = history(turns)
     plan = None
     async with connect(source.environment()) as session:
-        if version == "V1":
-            async def complete(**kwargs):
-                response = await acompletion(**kwargs)
-                usage = getattr(response, "usage", None)
-                usages.append(dict(input_tokens=usage.prompt_tokens,
-                                   output_tokens=usage.completion_tokens,
-                                   total_tokens=usage.total_tokens) if usage else None)
-                return response
-
-            def hold(data):
-                nonlocal plan
-                plan = data
-                return "Query prepared."
-
-            text = await manual.answer(question, session, await manual.get_tools(session),
-                                       complete, context, approve=hold)
-        else:
-            from langchain.agents import create_agent
-            from langchain_mcp_adapters.tools import load_mcp_tools
-            from v2.model import llm
-            tools = [t for t in await load_mcp_tools(session)
-                     if t.name in {"list_tables", "get_table_info", "plan_query"}]
-            bot = create_agent(model=llm, tools=tools, system_prompt=manual.SYSTEM)
-            response = await bot.ainvoke(
-                {"messages": context + [{"role": "user", "content": question}]},
-                config={"recursion_limit": 12})
-            messages = response["messages"]
-            text = messages[-1].text
-            for msg in reversed(messages):
-                if msg.type == "human":
-                    break
-                if msg.type == "ai":
-                    usages.append(msg.usage_metadata)
-                if msg.type == "tool" and msg.name == "plan_query" and plan is None:
-                    plan = (msg.artifact or {}).get("structured_content") or {}
-            if plan == {}:
-                raise ValueError("Invalid plan")
+        from langchain.agents import create_agent
+        from langchain_mcp_adapters.tools import load_mcp_tools
+        from v2.model import llm
+        tools = [t for t in await load_mcp_tools(session)
+                 if t.name in {"list_tables", "get_table_info", "plan_query"}]
+        bot = create_agent(model=llm, tools=tools, system_prompt=SYSTEM)
+        response = await bot.ainvoke(
+            {"messages": context + [{"role": "user", "content": question}]},
+            config={"recursion_limit": 12})
+        messages = response["messages"]
+        text = messages[-1].text
+        for msg in reversed(messages):
+            if msg.type == "human":
+                break
+            if msg.type == "ai":
+                usages.append(msg.usage_metadata)
+            if msg.type == "tool" and msg.name == "plan_query" and plan is None:
+                plan = (msg.artifact or {}).get("structured_content") or {}
+        if plan == {}:
+            raise ValueError("Invalid plan")
     turn = dict(question=question, text=text, summary=text, **model_stats(usages))
     if plan:
         if bool(plan.get("demo")) != (source.mode == "demo"):
             raise ValueError("Source changed")
         turn.update(plan=plan, source=source, summary="Planned " + plan["sql"],
                     text="Demo plan only. No rows were read." if source.mode == "demo"
-                    else "Review this read before running it.")
+                    else "Query prepared.")
     return turn
 
 
@@ -127,13 +109,10 @@ def read(source, turn):
                 else format_rows(req, rows))
 
 
-async def ask(source, version, turns, question):
+async def ask(source, turns, question):
     start = time.perf_counter()
-    turn = await asyncio.wait_for(get_reply(source, version, turns, question), timeout=90)
+    turn = await asyncio.wait_for(get_reply(source, turns, question), timeout=90)
     if source.mode == "live" and turn.get("plan"):
-        if version == "V1":
-            turn["pending"] = True
-        else:
-            read(source, turn)
+        read(source, turn)
     turn["elapsed"] = time.perf_counter() - start
     return turn

@@ -68,7 +68,7 @@ def seed(client, location, today):
 
 
 if __name__ == "__main__":
-    load_dotenv(Path(__file__).with_name(".env"))
+    load_dotenv(Path(__file__).resolve().parents[1] / ".env")
     project = environ["GCP_PROJECT_ID"]
     location = environ.get("PRACTICE_LOCATION", "asia-south2")
     if input(f"Type CREATE to add {project}.{DATASET} in {location}: ") == "CREATE":

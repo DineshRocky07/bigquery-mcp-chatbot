@@ -2,7 +2,7 @@ import unittest
 from types import SimpleNamespace as Obj
 from unittest.mock import Mock
 
-from bigquery_service import Warehouse, compile_query
+from shared.bigquery_service import Warehouse, compile_query
 
 TABLE = "sample-proj.sales.orders"
 FIELDS = {"product": "STRING", "price": "FLOAT", "created": "TIMESTAMP", "tags": "REPEATED"}

@@ -1,6 +1,6 @@
 import asyncio
 
-from mcp_client import connect
+from shared.mcp_client import connect
 from langchain_mcp_adapters.tools import load_mcp_tools
 
 async def main():

@@ -8,7 +8,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 from mcp import ClientSession, StdioServerParameters, stdio_client
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 load_dotenv(ROOT / ".env")
 
 
@@ -20,7 +20,7 @@ async def connect(settings=None):
     env = {k: os.environ[k] for k in keys if k in os.environ}
     if settings:
         env.update({k: settings[k] for k in keys[:4] if k in settings})
-    params = StdioServerParameters(command=sys.executable, args=[str(ROOT / "mcp_server.py")],
+    params = StdioServerParameters(command=sys.executable, args=["-m", "shared.mcp_server"], cwd=str(ROOT),
                                    env=env)
     async with stdio_client(params) as streams, ClientSession(*streams) as session:
         await session.initialize()

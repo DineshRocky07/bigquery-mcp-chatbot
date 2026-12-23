@@ -7,7 +7,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 from google.cloud import bigquery
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 load_dotenv(ROOT / ".env")
 IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,299}")
 NUMERIC = {"INT64", "INTEGER", "FLOAT", "FLOAT64", "NUMERIC", "BIGNUMERIC"}

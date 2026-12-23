@@ -1,0 +1,1 @@
+"""BigQuery assistant: v1."""

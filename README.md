@@ -1,10 +1,19 @@
 # BigQuery AI Chatbot
 
-Choose **V2** for a LangChain chat with automatic validated reads or **V1** for manual SQL review. Both use the same local MCP server. Each installation connects to one configured dataset at a time.
+[Run commands](COMMANDS.md) | [V1 Core Python](v1/) | [V2 LangChain](v2/) | [Shared MCP and BigQuery](shared/)
 
-## Query Studio · Streamlit dashboard
+Explore a BigQuery dataset in plain English. Both versions use the same local MCP server and read-only SQL builder. Start from the repository root.
 
-Run both chat pages from the repository root. With a Python 3.12 virtual environment named `.venv`, use PowerShell:
+| Folder | Contents | Terminal command |
+|---|---|---|
+| [v1/](v1/) | Manual Python tool loop with SQL approval and early exercises | `python -m v1.agent` |
+| [v2/](v2/) | LangChain agent, usage monitoring, results and optional web chat | `python -m v2.agent` |
+| [shared/](shared/) | MCP server and client, BigQuery access, instructions and practice data | `python -m shared.mcp_client` |
+| [tests/](tests/) | Offline tests | `python -m unittest discover -s tests` |
+
+## Optional V2 web chat
+
+From the project root with a Python 3.12 virtual environment named `.venv`, use PowerShell:
 
 ```powershell
 .\.venv\Scripts\python.exe -m pip install -r requirements-ui.txt
@@ -16,11 +25,11 @@ You can also launch with `python -m streamlit run app.py --server.address localh
 
 1. Choose **Demo** and **Connect**. In **Table explorer**, select a table and inspect its columns without using Gemini.
 2. For chat, configure `GOOGLE_API_KEY` and `MODEL_NAME` in the local .env before starting. Enable Gemini sharing only if authorized. Demo mode returns plans and sample schemas.
-3. For **Live**, sign in with `gcloud auth application-default login` first. Enter a project, dataset and per-query scan cap. Click **Connect** to apply them. This clears both chat histories when the source changes. Keep this app local. It uses the server machine's credentials.
-4. Choose **V1 · Core Python** for a manual LiteLLM tool loop and SQL review. Approve or cancel the proposed read. **V2 · LangChain** automatically runs validated read plans. Each page keeps separate messages. **New chat** clears the current page.
+3. For **Live**, sign in with `gcloud auth application-default login` first. Enter a project, dataset and per-query scan cap. Click **Connect** to apply them. This clears the chat history when the source changes. Keep this app local. It uses the server machine's credentials.
+4. V2 automatically runs validated read queries. Use the V1 terminal command above for manual approval.
 5. Ask for a grouped total using actual column names. Review the table, chart, SQL, usage and cache status. Estimated model costs exclude BigQuery. Totals cover displayed turns. The model receives the last four conversational summaries plus your questions and tool metadata. Local row results stay out of chat history sent to Gemini.
 
-[app.py](app.py) renders the UI. [dashboard.py](dashboard.py) coordinates both agent paths, the local MCP process and validated reads. [run.ps1](run.ps1) starts Streamlit. Terminal entry points remain available below.
+[app.py](app.py) starts [the web interface](v2/ui.py). [The dashboard bridge](v2/dashboard.py) connects LangChain to the local MCP server and validated BigQuery reads.
 
 ## V2 local setup on Windows
 
@@ -33,7 +42,7 @@ py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r v2/requirements.txt
 if (!(Test-Path .env)) { Copy-Item .env.example .env }
 $env:BQ_MODE="demo"
-.\.venv\Scripts\python.exe mcp_client.py
+.\.venv\Scripts\python.exe -m shared.mcp_client
 ```
 
 This checks local tool discovery and sample schemas without Gemini or a Google login. The client starts the server automatically. Demo mode has no rows.
@@ -46,7 +55,7 @@ This checks local tool discovery and sample schemas without Gemini or a Google l
 ```powershell
 gcloud auth application-default login
 $env:BQ_MODE="live"
-.\.venv\Scripts\python.exe mcp_client.py
+.\.venv\Scripts\python.exe -m shared.mcp_client
 ```
 
 3. For chat, set `GOOGLE_API_KEY` and a Gemini `MODEL_NAME` in `.env`. **V2 sends questions and schema metadata to Gemini and automatically runs eligible read queries.** Only use approved datasets. Model and query usage can incur charges. Set `BQ_MAX_BYTES_BILLED` to your per-query scan cap.
@@ -61,7 +70,7 @@ Ask "What tables are available?" and "How many rows are in <table>?" using a rea
 
 A terminal assistant for exploring one BigQuery dataset. Gemini selects tools through LiteLLM. A Python MCP server reads metadata and builds limited read-only SQL. You review the SQL before the application can fetch live rows.
 
-**Start with [agent.py](agent.py).** The older [main.py](main.py) and [tools.py](tools.py) are learning exercises with hardcoded sample data.
+**Start with [agent.py](v1/agent.py).** The older [main.py](v1/main.py) and [tools.py](v1/tools.py) are learning exercises with hardcoded sample data.
 
 ## High-level design
 
@@ -99,7 +108,7 @@ flowchart TB
     E -->|Rows in terminal| U
 ```
 
-Both copies of `Warehouse` use [bigquery_service.py](bigquery_service.py). The server can inspect metadata and estimate a scan. Only the local agent's `review()` path calls `query(execute=True)`. The Gemini key authenticates model requests. Google Application Default Credentials authenticate BigQuery requests.
+Both copies of `Warehouse` use [bigquery_service.py](shared/bigquery_service.py). The server can inspect metadata and estimate a scan. Only the local agent's `review()` path calls `query(execute=True)`. The Gemini key authenticates model requests. Google Application Default Credentials authenticate BigQuery requests.
 
 ## MCP data flow
 
@@ -141,9 +150,9 @@ sequenceDiagram
 
 ### Three checks for revision
 
-1. **How does Gemini learn which tools exist?** [connect()](mcp_client.py) starts the server and initializes the session. [get_tools()](agent.py) converts MCP definitions into LiteLLM function schemas. Discovery alone reads no BigQuery data.
+1. **How does Gemini learn which tools exist?** [connect()](shared/mcp_client.py) starts the server and initializes the session. [get_tools()](v1/agent.py) converts MCP definitions into LiteLLM function schemas. Discovery alone reads no BigQuery data.
 2. **Which messages reach Gemini?** The question, recent conversation, tool descriptions and requested metadata can reach the model. A schema question can finish here. The model can also ask for `list_tables` before choosing a table.
-3. **Where do the rows go?** [plan_query()](mcp_server.py) returns a plan to the agent. The agent prints query results locally and keeps only a status summary in history. Without `RUN`, there is no execution. Demo mode stops after showing SQL.
+3. **Where do the rows go?** [plan_query()](shared/mcp_server.py) returns a plan to the agent. The agent prints query results locally and keeps only a status summary in history. Without `RUN`, there is no execution. Demo mode stops after showing SQL.
 
 ## Try it in PowerShell
 
@@ -159,14 +168,14 @@ Copy [.env.example](.env.example) to `.env` only if it does not exist. Keep the 
 
 ```powershell
 if (!(Test-Path .env)) { Copy-Item .env.example .env }
-.\.venv\Scripts\python.exe mcp_client.py
+.\.venv\Scripts\python.exe -m shared.mcp_client
 .\.venv\Scripts\python.exe -m unittest discover -s tests -v
 ```
 
 Set `GOOGLE_API_KEY` and `MODEL_NAME` in `.env` for the interactive assistant. Use a Gemini model with tool support that your account can access. Leave `BQ_MODE=demo` for the first run. Demo chat consumes Gemini quota. The sample MCP tools themselves need no cloud account.
 
 ```powershell
-.\.venv\Scripts\python.exe agent.py
+.\.venv\Scripts\python.exe -m v1.agent
 ```
 
 | Try typing | What to look for |
@@ -182,7 +191,7 @@ The sample dataset contains schemas only. Demo mode prints a proposed statement 
 
 ## Practice with synthetic BigQuery data
 
-The optional [seed_practice.py](seed_practice.py) script creates a separate dataset called `mcp_practice` in the project selected by `GCP_PROJECT_ID`. It uses a real BigQuery account and stores synthetic records. The demo schemas and the live practice tables use different names.
+The optional [seed_practice.py](shared/seed_practice.py) script creates a separate dataset called `mcp_practice` in the project selected by `GCP_PROJECT_ID`. It uses a real BigQuery account and stores synthetic records. The demo schemas and the live practice tables use different names.
 
 | Live practice table | Rows | Columns |
 | --- | ---: | --- |
@@ -194,7 +203,7 @@ The optional [seed_practice.py](seed_practice.py) script creates a separate data
 **If the tables already exist, skip creation.** To create them in a fresh project, authenticate first and set the project ID in the ignored `.env`. The default region is `asia-south2`. Set `PRACTICE_LOCATION` before creation to choose a different region. Review the project and region before typing `CREATE`. Creating the dataset and loading records requires write permissions. Normal chatbot use only requires read and query permissions.
 
 ```powershell
-.\.venv\Scripts\python.exe seed_practice.py
+.\.venv\Scripts\python.exe -m shared.seed_practice
 ```
 
 `fixtures()` builds fictional staff names, ten completed payroll months and twenty preceding weekdays. The data is a snapshot. Use the latest `paid_at` value as a reference when practicing after the calendar changes. `seed()` uses explicit field types, refuses an existing dataset, loads each table separately with `WRITE_EMPTY`, and checks the load count against table metadata. It does not delete, overwrite or refresh tables. If a load fails, check the partial dataset before proceeding. Check table expiration in BigQuery, as the dataset may apply a default lifetime.
@@ -206,8 +215,8 @@ These overrides apply only to the current terminal. Run the client first to chec
 ```powershell
 $env:BQ_DATASET_ID = "mcp_practice"
 $env:BQ_MODE = "live"
-.\.venv\Scripts\python.exe mcp_client.py
-.\.venv\Scripts\python.exe agent.py
+.\.venv\Scripts\python.exe -m shared.mcp_client
+.\.venv\Scripts\python.exe -m v1.agent
 ```
 
 Try these questions in order.
@@ -225,8 +234,8 @@ The first two requests use metadata. The last two require query execution to ret
 
 1. Install the [Google Cloud CLI](https://docs.cloud.google.com/sdk/docs/install-sdk) and restart the terminal. Use an authorized account. For local [Application Default Credentials](https://docs.cloud.google.com/docs/authentication/set-up-adc-local-dev-environment), run `gcloud auth application-default login`. This sign-in is separate from the Gemini API key.
 2. Set `GCP_PROJECT_ID` to the project ID and `BQ_DATASET_ID` to the short dataset ID in `.env`. V1 uses the same project for data and jobs. Use a read-only identity scoped to the intended dataset, with permission to create query jobs in the project. See [BigQuery access controls](https://cloud.google.com/bigquery/docs/access-control).
-3. Run `.\.venv\Scripts\python.exe bigquery_service.py` to list actual tables locally. This diagnostic explicitly calls BigQuery even when demo mode is selected. It does not call Gemini or submit SQL. Do not post terminal output containing private metadata.
-4. Switch to `BQ_MODE=live` and run `agent.py`. Only type `SHARE` if your data policy permits sending your questions, table names, column names and types to Gemini. To inspect metadata locally without Gemini, run `mcp_client.py` instead.
+3. Run `.\.venv\Scripts\python.exe -m shared.bigquery_service` to list actual tables locally. This diagnostic explicitly calls BigQuery even when demo mode is selected. It does not call Gemini or submit SQL. Do not post terminal output containing private metadata.
+4. Switch to `BQ_MODE=live` and run `python -m v1.agent`. Only type `SHARE` if your data policy permits sending your questions, table names, column names and types to Gemini. To inspect metadata locally without Gemini, run `python -m shared.mcp_client` instead.
 5. Review the SQL, target table, scan estimate and byte cap. Press Enter to decline. Only uppercase `RUN` authorizes execution. Read the rows in the terminal. The assistant receives a status summary in later history, not the row contents. Avoid pasting confidential values into questions.
 
 ### What the limits mean
@@ -239,13 +248,13 @@ The first two requests use metadata. The last two require query execution to ret
 
 ## Follow a question through the code
 
-### 1. Process and session · [mcp_client.py](mcp_client.py)
+### 1. Process and session · [mcp_client.py](shared/mcp_client.py)
 
 - `connect()` is an asynchronous context manager. The Python executable in `sys.executable` starts the server in the same environment. Resolving the script path relative to the client keeps it independent of the shell's working directory.
 - `stdio_client` opens the streams. The nested `ClientSession` initializes the protocol, then `yield` lends that session to the caller. Leaving the block closes both contexts, including when a request fails.
 - `main()` is a diagnostic. It prints tool definitions, lists tables, and tries the first table's schema. An empty dataset skips the schema request. Server stdout carries protocol messages, so send diagnostic logs to stderr.
 
-### 2. Tool registration · [mcp_server.py](mcp_server.py)
+### 2. Tool registration · [mcp_server.py](shared/mcp_server.py)
 
 | Function | Role |
 | --- | --- |
@@ -258,7 +267,7 @@ The first two requests use metadata. The last two require query execution to ret
 
 The `@mcp.tool()` decorator registers each function. Type annotations become input schema fields. The docstring tells the model when to use the function. The tool name alone is a weak description, so give every new tool a precise docstring.
 
-### 3. The decision loop · [agent.py](agent.py)
+### 3. The decision loop · [agent.py](v1/agent.py)
 
 `get_tools()` converts each MCP tool into a LiteLLM function declaration. The tool name and description stay the same. The MCP field `inputSchema` becomes `function.parameters`. This is the adapter you can compare with LangChain in V2.
 
@@ -272,7 +281,7 @@ The `@mcp.tool()` decorator registers each function. Type annotations become inp
 
 `main()` manages the demo/live boundary, interactive prompts and history. A single question can take one call for a greeting, two for a schema answer or several for discovery followed by a plan. The ceiling prevents an endless sequence of tool requests. Provider retries can add network attempts.
 
-### 4. From intent to SQL · [bigquery_service.py](bigquery_service.py)
+### 4. From intent to SQL · [bigquery_service.py](shared/bigquery_service.py)
 
 Example request after schema discovery
 
@@ -366,8 +375,8 @@ Run these from the repository root with the virtual environment active.
 
 | Command | What to trace |
 | --- | --- |
-| `python v2/chain.py` | [The prompt](v2/prompts.py) turns a dictionary into messages. [The chain](v2/chain.py) passes those messages to the model with `prompt \| llm`. This call uses Gemini quota. |
-| `python -m v2.mcp_tools` | [The adapter exercise](v2/mcp_tools.py) imports the root MCP connection, converts the BigQuery server tools to LangChain tools and explicitly calls list_tables. Set `$env:BQ_MODE="demo"` in PowerShell first for sample data. |
+| `python -m v2.chain` | [The prompt](v2/prompts.py) turns a dictionary into messages. [The chain](v2/chain.py) passes those messages to the model with `prompt \| llm`. This call uses Gemini quota. |
+| `python -m v2.mcp_tools` | [The adapter exercise](v2/mcp_tools.py) imports the shared MCP connection, converts the BigQuery server tools to LangChain tools and explicitly calls list_tables. Set `$env:BQ_MODE="demo"` in PowerShell first for sample data. |
 
 The adapter makes tools callable. The exercise still chooses a tool by name. The next step is to let an agent choose between list_tables and get_table_info while the MCP session remains open. Keep SQL execution under local approval.
 
@@ -377,7 +386,7 @@ For an independent calculator walkthrough, see [MCP Learning Lab](https://github
 
 Run `python -m v2.agent` from the repository root with `$env:BQ_MODE="demo"`. This exercise calls Gemini. Keep demo mode on for this version. It does not yet include V1's live metadata consent prompt or SQL review.
 
-[The agent](v2/agent.py) prints every discovered tool. Its allowlist now exposes `list_tables`, `get_table_info` and `plan_query` to the model.
+[The agent](v2/agent.py) discovers the available tools. Its allowlist now exposes `list_tables`, `get_table_info` and `plan_query` to the model.
 
 Follow "What tables are available?" through four messages.
 
@@ -403,8 +412,8 @@ Run the demo above. Ask "What tables are available?", then "What are the columns
 Ask "How many employees are there?" in demo mode. Follow the request through these files.
 
 1. [v2/agent.py](v2/agent.py) gives the model three tools. After schema lookup the model can request `plan_query(table_name="employee", operation="count")`.
-2. [mcp_server.py](mcp_server.py) resolves the table schema and forwards the options to the SQL builder. Live mode goes through `Warehouse.query` for a dry run and byte budget check.
-3. [bigquery_service.py](bigquery_service.py) uses `compile_query` to allow only supported operations and validated identifiers. It builds a SELECT from fixed SQL fragments.
+2. [mcp_server.py](shared/mcp_server.py) resolves the table schema and forwards the options to the SQL builder. Live mode goes through `Warehouse.query` for a dry run and byte budget check.
+3. [bigquery_service.py](shared/bigquery_service.py) uses `compile_query` to allow only supported operations and validated identifiers. It builds a SELECT from fixed SQL fragments.
 
 ```sql
 SELECT COUNT(*) AS value FROM `sample-project.demo.employee` LIMIT 10
@@ -438,7 +447,7 @@ Use a development dataset with read-only data permissions. The CLI runs the late
 
 Ask for a total, average, minimum, maximum, count, grouped breakdown or ordered preview. For example, try "Show total salary by department" if those columns exist. The agent passes the MCP request options to the same validated query builder as V1. [results.py](v2/results.py) formats the returned rows locally. The displayed values are kept out of the model history.
 
-The CLI reuses a BigQuery client across reads and prints elapsed time per question. Its 60-second timeout covers agent planning. Startup and local BigQuery execution are separate. Use `exit` to finish. If a question stalls, test `python mcp_client.py` separately to check MCP and metadata access without Gemini.
+The CLI reuses a BigQuery client across reads and prints elapsed time per question. Its 60-second timeout covers agent planning. Startup and local BigQuery execution are separate. Use `exit` to finish. If a question stalls, test `python -m shared.mcp_client` separately to check MCP and metadata access without Gemini.
 
 ### V2 model usage per question
 

@@ -3,7 +3,7 @@ import unittest
 from types import SimpleNamespace as Obj
 from unittest.mock import AsyncMock, Mock, patch
 
-import agent
+from v1 import agent
 
 
 def response(tool=None, arguments="{}"):
@@ -51,7 +51,7 @@ class TestAgent(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(complete.await_count, 1)
 
     @patch.dict(os.environ, BQ_MODE="live")
-    @patch("agent.Warehouse.configured")
+    @patch("v1.agent.Warehouse.configured")
     def test_approval(self, configured):
         plan = dict(sql="SELECT 1", estimated_bytes=0, max_bytes_billed=100, request={"table_name": "orders"})
         agent.review(plan, lambda _: "no")

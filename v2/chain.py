@@ -1,6 +1,6 @@
-from model import llm
+from v2.model import llm
 
-from prompts import prompt
+from v2.prompts import prompt
 
 chain = prompt | llm
 

@@ -3,7 +3,7 @@ from dotenv import load_dotenv
 
 from litellm import completion
 
-from tools import tools, get_table_info
+from v1.tools import tools, get_table_info
 
 import json
 

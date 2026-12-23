@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class TestServer(unittest.IsolatedAsyncioTestCase):
     async def test_stdio(self):
-        params = StdioServerParameters(command=sys.executable, args=[str(ROOT / "mcp_server.py")],
+        params = StdioServerParameters(command=sys.executable, args=["-m", "shared.mcp_server"], cwd=str(ROOT),
                                        env={"BQ_MODE": "demo"})
         async with stdio_client(params) as streams, ClientSession(*streams) as session:
             await session.initialize()

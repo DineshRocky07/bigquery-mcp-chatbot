@@ -7,8 +7,8 @@ from langchain.agents import create_agent
 from langchain_mcp_adapters.tools import load_mcp_tools
 from langgraph.checkpoint.memory import InMemorySaver
 
-from bigquery_service import Warehouse
-from mcp_client import connect
+from shared.bigquery_service import Warehouse
+from shared.mcp_client import connect
 from v2.model import llm
 from v2.results import format_rows
 from v2.monitoring import usage_summary
