@@ -425,3 +425,7 @@ The CLI reuses a BigQuery client across reads and prints elapsed time per questi
 [monitoring.py](v2/monitoring.py) scans backward to the latest human message and adds the reported token counts from each AI reply, including tool requests. Previous turns are excluded, though history sent again in the current request contributes input tokens. LiteLLM estimates USD from the model name and input/output counts. This excludes BigQuery charges and may differ from provider billing. Missing usage or pricing is reported as unavailable.
 
 Call `answer()` once per question because it can execute a database read. Pass the same message list to `usage_summary()` for local accounting.
+
+### BigQuery job usage
+
+The CLI waits for the read to finish before displaying processed MiB, billed MiB and cache status. The earlier dry-run estimate is separate. A cache hit can show zero processed and billed bytes even when the query returns an answer. Billed bytes measure data volume. They do not tell you the final invoice amount. Run the same aggregate twice to compare both jobs. Even the first run can use an existing cached result.

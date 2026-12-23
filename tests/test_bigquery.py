@@ -16,6 +16,22 @@ class TestWarehouse(unittest.TestCase):
             table_type="TABLE", schema=[Obj(name=n, field_type=t, mode="NULLABLE") for n, t in FIELDS.items()])
         self.client.query.return_value.total_bytes_processed = 500
 
+    def test_usage_is_read_after_job_finishes(self):
+        job = self.client.query.return_value
+
+        def finish(**kwargs):
+            job.total_bytes_processed = 120
+            job.total_bytes_billed = 0
+            job.cache_hit = True
+            return [{"value": 10}]
+
+        job.result.side_effect = finish
+        result = self.db.query("orders", operation="count", execute=True)
+        self.assertEqual(result["estimated_bytes"], 500)
+        self.assertEqual(result["bytes_processed"], 120)
+        self.assertEqual(result["bytes_billed"], 0)
+        self.assertIs(result["cache_hit"], True)
+
     def test_list(self):
         self.client.list_tables.return_value = [Obj(table_id=str(i)) for i in range(101)]
         result = self.db.tables()

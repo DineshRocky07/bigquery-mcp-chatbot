@@ -39,10 +39,22 @@ def answer(messages):
         try:
             db = connection()
 
-            rows = db.query(
+            result = db.query(
                 **req,
                 execute=True
-            )["rows"]
+            )
+            rows = result["rows"]
+            processed = result.get("bytes_processed")
+            billed = result.get("bytes_billed")
+            cached = result.get("cache_hit")
+
+            if processed is not None:
+                print(f"BigQuery scanned: {processed / 1024**2:.4f} MiB")
+
+            if billed is not None:
+                print(f"BigQuery billed: {billed / 1024**2:.4f} MiB")
+
+            print(f"Cache hit: {cached}")
         except Exception as exc:
             return f"Query failed ({type(exc).__name__}). Check access and query limits."
 

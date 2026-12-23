@@ -121,6 +121,9 @@ class Warehouse:
             config = bigquery.QueryJobConfig(maximum_bytes_billed=self.cap, use_legacy_sql=False)
             job = self.client.query(sql, job_config=config, timeout=20)
             result["rows"] = [dict(row.items()) for row in job.result(timeout=60, max_results=50)]
+            result["bytes_processed"] = job.total_bytes_processed
+            result["bytes_billed"] = job.total_bytes_billed
+            result["cache_hit"] = job.cache_hit
         return result
 
 
