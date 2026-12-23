@@ -17,21 +17,31 @@ async def main():
         for tool in tools:
             print(f"- {tool.name}: {tool.description}")
 
-        metadata_tools = [
-            tool for tool in tools
-            if tool.name in {"list_tables", "get_table_info"}
-        ]
+        agent_tools = [
+                tool for tool in tools
+                if tool.name in {
+                    "list_tables",
+                    "get_table_info",
+                    "plan_query"
+                }
+            ]
 
         agent = create_agent(
             model=llm,
-            tools=metadata_tools,
+            tools=agent_tools,
             checkpointer=InMemorySaver(),
             system_prompt="""
             You are a BigQuery database assistant.
-            Use available tools to answer questions.
-            Never invent table names or column names.
-            Explain answers in simple language.
-            """
+
+                Rules:
+                1. Use list_tables to discover available tables.
+                2. Use get_table_info before planning a query.
+                3. Use plan_query to generate SQL.
+                4. Never invent table or column names.
+                5. Show the SQL returned by plan_query.
+                6. Never claim a query was executed.
+                7. Explain the query in simple language.
+                        """
         )
 
         config = {

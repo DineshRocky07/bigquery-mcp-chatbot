@@ -318,7 +318,7 @@ For an independent calculator walkthrough, see [MCP Learning Lab](https://github
 
 Run `python -m v2.agent` from the repository root with `$env:BQ_MODE="demo"`. This exercise calls Gemini. Keep demo mode on for this version. It does not yet include V1's live metadata consent prompt or SQL review.
 
-[The agent](v2/agent.py) prints every discovered tool. Its allowlist exposes only `list_tables` and `get_table_info` to the model. The server's `plan_query` is excluded.
+[The agent](v2/agent.py) prints every discovered tool. Its allowlist now exposes `list_tables`, `get_table_info` and `plan_query` to the model.
 
 Follow "What tables are available?" through four messages.
 
@@ -329,7 +329,7 @@ Follow "What tables are available?" through four messages.
 
 `create_agent()` builds the workflow. `ainvoke()` runs it. LangChain routes calls and keeps messages together during that run. The adapter forwards the selected tool to the MCP session. The CLI keeps the MCP connection open across questions.
 
-A local check used simulated model replies and the real demo MCP server to verify the tool allowlist, returned metadata and final answer.
+A local check used simulated model replies and the real demo MCP server to verify tool discovery, schema lookup and SQL planning.
 
 ### V2 conversation memory
 
@@ -338,3 +338,19 @@ Run the demo above. Ask "What tables are available?", then "What are the columns
 - Create `InMemorySaver()` once when building the agent. The loop sends only the latest message. LangChain restores earlier messages for the configured thread.
 - The CLI uses `user_1` for one local conversation. Restarting the process clears memory. In a shared service, assign a separate thread per conversation and verify ownership before loading it.
 - Offline exercise with simulated model replies and no tools: two turns on thread A produced 2 then 4 messages. The first turn on thread B produced 2. Tool calls add more messages.
+
+### V2 query planning
+
+Ask "How many employees are there?" in demo mode. Follow the request through these files.
+
+1. [v2/agent.py](v2/agent.py) gives the model three tools. After schema lookup the model can request `plan_query(table_name="employee", operation="count")`.
+2. [mcp_server.py](mcp_server.py) resolves the table schema and forwards the options to the SQL builder. Live mode goes through `Warehouse.query` for a dry run and byte budget check.
+3. [bigquery_service.py](bigquery_service.py) uses `compile_query` to allow only supported operations and validated identifiers. It builds a SELECT from fixed SQL fragments.
+
+```sql
+SELECT COUNT(*) AS value FROM `sample-project.demo.employee` LIMIT 10
+```
+
+The limit applies to output rows. COUNT covers all input rows. For average salary, use `table_name="salary", operation="avg", metric="amount"`. The demo rejects `delete` and unknown columns.
+
+The tool returns SQL, the validated request options and a scan estimate (null in demo). It returns no rows. For future approval, display the tool result directly and keep execution outside the model.
