@@ -2,6 +2,26 @@
 
 Choose **V2** for a LangChain chat with automatic validated reads or **V1** for manual SQL review. Both use the same local MCP server. Each installation connects to one configured dataset at a time.
 
+## Query Studio · Streamlit dashboard
+
+Run both chat pages from the repository root. With a Python 3.12 virtual environment named `.venv`, use PowerShell:
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements-ui.txt
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
+.\run.ps1
+```
+
+You can also launch with `python -m streamlit run app.py --server.address localhost` inside the activated environment. The former `v2/ui.py` entry point opens the same app.
+
+1. Choose **Demo** and **Connect**. In **Table explorer**, select a table and inspect its columns without using Gemini.
+2. For chat, configure `GOOGLE_API_KEY` and `MODEL_NAME` in the local .env before starting. Enable Gemini sharing only if authorized. Demo mode returns plans and sample schemas.
+3. For **Live**, sign in with `gcloud auth application-default login` first. Enter a project, dataset and per-query scan cap. Click **Connect** to apply them. This clears both chat histories when the source changes. Keep this app local. It uses the server machine's credentials.
+4. Choose **V1 · Core Python** for a manual LiteLLM tool loop and SQL review. Approve or cancel the proposed read. **V2 · LangChain** automatically runs validated read plans. Each page keeps separate messages. **New chat** clears the current page.
+5. Ask for a grouped total using actual column names. Review the table, chart, SQL, usage and cache status. Estimated model costs exclude BigQuery. Totals cover displayed turns. The model receives the last four conversational summaries plus your questions and tool metadata. Local row results stay out of chat history sent to Gemini.
+
+[app.py](app.py) renders the UI. [dashboard.py](dashboard.py) coordinates both agent paths, the local MCP process and validated reads. [run.ps1](run.ps1) starts Streamlit. Terminal entry points remain available below.
+
 ## V2 local setup on Windows
 
 From PowerShell with Git and Python 3.12 installed, start with a fresh clone.

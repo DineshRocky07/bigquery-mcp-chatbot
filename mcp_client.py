@@ -13,12 +13,15 @@ load_dotenv(ROOT / ".env")
 
 
 @asynccontextmanager
-async def connect():
+async def connect(settings=None):
     # MCP forwards a limited environment. The child also reads the project .env.
     keys = ("BQ_MODE", "GCP_PROJECT_ID", "BQ_DATASET_ID", "BQ_MAX_BYTES_BILLED",
             "GOOGLE_APPLICATION_CREDENTIALS", "CLOUDSDK_CONFIG", "APPDATA", "LOCALAPPDATA")
+    env = {k: os.environ[k] for k in keys if k in os.environ}
+    if settings:
+        env.update({k: settings[k] for k in keys[:4] if k in settings})
     params = StdioServerParameters(command=sys.executable, args=[str(ROOT / "mcp_server.py")],
-                                   env={k: os.environ[k] for k in keys if k in os.environ})
+                                   env=env)
     async with stdio_client(params) as streams, ClientSession(*streams) as session:
         await session.initialize()
         yield session
