@@ -299,7 +299,7 @@ The last command calls Gemini and can use API quota. The environment settings af
 
 For revision, explain the difference between LangChain's AIMessage and LiteLLM's raw response. Then try switching from invoke to ainvoke inside an async function.
 
-**Module 01 checkpoint.** The script now prints the complete answer with `response.text` and reports `response.usage_metadata`. A simulated LiteLLM response verified both fields. The script currently sends its question on import. Before reusing the model in a prompt chain, move the example invocation and both print statements under `if __name__ == "__main__":` so importing the model makes no extra request.
+**Module 01 checkpoint.** The script now prints the complete answer with `response.text` and reports `response.usage_metadata`. A simulated LiteLLM response verified both fields. The example invocation and print statements now run under `if __name__ == "__main__":` so importing the model makes no extra request.
 
 ### V2 calculator · first MCP server
 
@@ -308,3 +308,17 @@ For revision, explain the difference between LangChain's AIMessage and LiteLLM's
 The stdio server waits for messages. Ctrl+C can end it with KeyboardInterrupt. An MCP client normally launches its own server subprocess. It initializes the session, lists tools, then calls a tool with named arguments.
 
 Local checks discovered add, returned 15 for 10 plus 5 and zero for -4 plus 4, and rejected a request missing b. The calculator requires no Gemini or BigQuery access.
+
+### V2 prompt chain and MCP adapters
+
+Run these from the repository root with the virtual environment active.
+
+| Command | What to trace |
+| --- | --- |
+| `python v2/chain.py` | [The prompt](v2/prompts.py) turns a dictionary into messages. [The chain](v2/chain.py) passes those messages to the model with `prompt \| llm`. This call uses Gemini quota. |
+| `python -m v2.client` | [The calculator client](v2/client.py) starts the adjacent server, discovers add and requests 10 + 5. |
+| `python -m v2.mcp_tools` | [The adapter exercise](v2/mcp_tools.py) imports the root MCP connection, converts the BigQuery server tools to LangChain tools and explicitly calls list_tables. Set `$env:BQ_MODE="demo"` in PowerShell first for sample data. |
+
+The adapter makes tools callable. The exercise still chooses a tool by name. The next step is to let an agent choose between list_tables and get_table_info while the MCP session remains open. Keep SQL execution under local approval.
+
+For an independent calculator walkthrough, see [MCP Learning Lab](https://github.com/DineshRocky07/mcp-learning-lab).

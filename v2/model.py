@@ -13,9 +13,11 @@ llm = ChatLiteLLM(
     temperature=0.2
 )
 
-response = llm.invoke(
-    "explain what is bigquery and how to use it"
-)
 
-print(response.text)
-print(response.usage_metadata)
+if __name__ == "__main__":
+    response = llm.invoke(
+        "explain what is bigquery and how to use it"
+    )
+
+    print(response.text)
+    print(response.usage_metadata)
