@@ -23,10 +23,10 @@ if (!(Test-Path .env)) { Copy-Item .env.example .env }
 
 You can also launch with `python -m streamlit run app.py --server.address localhost` inside the activated environment. The former `v2/ui.py` entry point opens the same app.
 
-1. Choose **Demo** and **Connect**. In **Table explorer**, select a table and inspect its columns without using Gemini.
-2. For chat, configure `GOOGLE_API_KEY` and `MODEL_NAME` in the local .env before starting. Enable Gemini sharing only if authorized. Demo mode returns plans and sample schemas.
-3. For **Live**, sign in with `gcloud auth application-default login` first. Enter a project, dataset and per-query scan cap. Click **Connect** to apply them. This clears the chat history when the source changes. Keep this app local. It uses the server machine's credentials.
-4. V2 automatically runs validated read queries. Use the V1 terminal command above for manual approval.
+1. The dashboard is live-only. Each developer should run their own copy and sign in locally with `gcloud auth application-default login`. Keep the app on localhost. A shared deployment would need separate user authentication and credential isolation.
+2. Click **Connect Google Cloud**. Select an accessible project and dataset or type an ID if listing permissions are limited. The explorer loads all visible tables and views for that dataset. Switching sources clears chat and sharing consent. Set `BQ_DATASET_LABEL` for a friendly name on the configured dataset.
+3. **List tables** reuses the local catalog. **Show columns** caches schemas until refresh. **Count rows** runs a real, capped read on a supported native table. These buttons work without an AI key. Choose Refresh tables if the schema changes.
+4. Free-text chat uses MCP and Gemini. Configure `GOOGLE_API_KEY` and `MODEL_NAME` in .env, then enable sharing. MCP table discovery for the model is still limited to 100 names. Use the explorer for the full list. V2 supports read-only queries. The V1 CLI offers SQL review.
 5. Ask for a grouped total using actual column names. Review the table, chart, SQL, usage and cache status. Estimated model costs exclude BigQuery. Totals cover displayed turns. The model receives the last four conversational summaries plus your questions and tool metadata. Local row results stay out of chat history sent to Gemini.
 
 [app.py](app.py) starts [the web interface](v2/ui.py). [The dashboard bridge](v2/dashboard.py) connects LangChain to the local MCP server and validated BigQuery reads.

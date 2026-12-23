@@ -33,6 +33,6 @@ $env:BQ_MODE="live"
 python -m shared.mcp_client
 ```
 
-Choose a chat command from the table. V1 asks for approval before a live read. V2 executes validated reads automatically. The optional UI starts in Demo independently of the shell. Choose Live and click Connect for live tables.
+Choose a chat command from the table. V1 asks for approval before a live read. V2 executes validated reads automatically. The UI uses live data only. Click **Connect Google Cloud** and select a project and dataset. The local Google login applies to the whole app.
 
 To return the terminal to demo mode run `$env:BQ_MODE="demo"`. If an older Streamlit process is running after this folder change, stop it with Ctrl+C and relaunch from the repository root.

@@ -5,7 +5,9 @@ from html import escape
 
 import streamlit as st
 
-from v2.dashboard import Source, ask, discover
+from google.auth.exceptions import DefaultCredentialsError, RefreshError
+from v2.dashboard import Source, ask
+from v2.catalog import Catalog, shortcut
 
 st.set_page_config(page_title="Query Studio · BigQuery", page_icon=":material/query_stats:",
                    layout="wide", initial_sidebar_state="expanded")
@@ -24,64 +26,124 @@ border:1px solid #74ebce55;border-radius:50%;box-shadow:0 0 0 22px #8ef9da15,0 0
 [data-testid="stChatMessage"] {border-radius:16px;padding:1rem}
 </style>""")
 state = st.session_state
-if "turns" not in state:
-    state.source = Source("demo", os.getenv("GCP_PROJECT_ID", ""),
-                          os.getenv("BQ_DATASET_ID", ""), int(os.getenv("BQ_MAX_BYTES_BILLED") or 100000000))
-    state.catalog = None
+
+
+def clear_data():
     state.turns = []
     state.consent = False
+    state.objects = {}
+    state.loaded = False
+    state.active = None
+    state.pop("chosen_table", None)
 
 
 def failure(error, step="Chat"):
     if isinstance(error, TimeoutError):
-        st.error("Planning timed out. Check your connection and try a shorter question.")
+        st.error(f"{step} timed out. Check your connection and retry.")
+    elif isinstance(error, (DefaultCredentialsError, RefreshError)):
+        st.error("Sign in with Google Cloud on this computer, then reconnect.")
+        st.code("gcloud auth application-default login")
     else:
-        st.error(f"{step} failed ({type(error).__name__}). Check the active project, dataset and local credentials.")
+        st.error(f"{step} failed ({type(error).__name__}). Check permissions, table type and scan limit.")
 
+
+def dataset_label(name):
+    if project == os.getenv("GCP_PROJECT_ID") and name == os.getenv("BQ_DATASET_ID"):
+        return os.getenv("BQ_DATASET_LABEL") or name
+    return name
+
+
+def preferred(names, default):
+    return names.index(default) if default in names else (0 if names else None)
+
+
+if "live_catalog" not in state:
+    state.live_catalog = None
+    state.projects = []
+    state.datasets = []
+    state.loaded_project = None
+    clear_data()
 
 with st.sidebar:
     st.header("Query Studio", anchor=False)
-    st.caption("BIGQUERY   /   MCP")
+    st.caption("BIGQUERY   /   LIVE   /   READ ONLY")
     if st.button("New chat", icon=":material/add:", width="stretch"):
         state.turns = []
-        st.rerun()
     st.divider()
-    with st.form("settings"):
-        st.subheader("Connection", anchor=False)
-        mode = st.selectbox("Source", ["demo", "live"], format_func=str.title)
-        project = st.text_input("GCP project ID", state.source.project)
-        dataset = st.text_input("Dataset ID", state.source.dataset)
-        cap = st.number_input("Scan cap per query (bytes)", min_value=1, value=state.source.cap)
-        st.caption("Live uses your local Google login. Switching sources clears the chat.")
-        apply = st.form_submit_button("Connect", type="primary", width="stretch")
-    if apply:
-        target = Source(mode, project.strip(), dataset.strip(), cap)
+    st.subheader("Google Cloud", anchor=False)
+    st.caption("Uses the Google credentials on this computer. For local use only.")
+    if st.button("Connect Google Cloud" if not state.live_catalog else "Refresh projects",
+                 type="primary", width="stretch"):
+        clear_data()
+        state.live_catalog = None
+        state.loaded_project = None
+        state.projects = []
+        state.datasets = []
+        for key in ("selected_project", "selected_dataset"):
+            state.pop(key, None)
         try:
-            if mode == "live" and not (target.project and target.dataset):
-                raise ValueError("Missing configuration")
-            with st.spinner("Checking MCP…"):
-                catalog = asyncio.run(discover(target))
-            if target != state.source:
-                state.turns = []
-                state.consent = False
-            state.source, state.catalog = target, catalog
+            with st.spinner("Finding accessible projects…"):
+                state.live_catalog = Catalog()
+                state.projects = state.live_catalog.projects()
         except Exception as error:
-            state.catalog = None
-            failure(error, "MCP connection")
+            if state.live_catalog:
+                st.warning("Project listing unavailable. Enter your project ID below.")
+            else:
+                failure(error, "Google sign-in")
 
-    source = state.source
-    connected = state.catalog is not None
+    catalog = state.live_catalog
+    project = dataset = None
+    if catalog:
+        default = os.getenv("GCP_PROJECT_ID") or catalog.default
+        projects = state.projects or ([default] if default else [])
+        project = st.selectbox("Project", projects, index=preferred(projects, default),
+                               key="selected_project", accept_new_options=True,
+                               placeholder="Enter a project ID")
+        if project != state.loaded_project:
+            clear_data()
+            state.datasets = []
+            state.loaded_project = project
+            state.pop("selected_dataset", None)
+            if project:
+                try:
+                    with st.spinner("Finding datasets…"):
+                        state.datasets = catalog.datasets(project)
+                except Exception:
+                    st.warning("Dataset listing unavailable. Enter the dataset ID below.")
+        if project:
+            default = os.getenv("BQ_DATASET_ID") if project == os.getenv("GCP_PROJECT_ID") else None
+            datasets = state.datasets or ([default] if default else [])
+            dataset = st.selectbox("Dataset", datasets, index=preferred(datasets, default),
+                                   format_func=dataset_label, key="selected_dataset",
+                                   accept_new_options=True, placeholder="Enter a dataset ID")
+
+    cap = st.number_input("Scan cap per query (bytes)", min_value=1,
+                          value=int(os.getenv("BQ_MAX_BYTES_BILLED") or 100000000))
+    source = Source("live", project, dataset, cap) if project and dataset else None
+    refresh = st.button("Refresh tables", width="stretch", disabled=not source)
+    if source != state.active or refresh:
+        clear_data()
+        if source:
+            try:
+                with st.spinner("Loading table names…"):
+                    catalog.schemas.clear()
+                    state.objects = catalog.tables(source)
+                    state.active = source
+                    state.loaded = True
+            except Exception as error:
+                failure(error, "Table discovery")
+    connected = state.loaded and source is not None
     if connected:
-        st.success("MCP connected · " + source.mode.title())
-    else:
-        st.caption("Click Connect to discover tables.")
-    st.caption("Chat sends questions and schema metadata to Gemini. Model calls and live reads may incur charges.")
-    consent = st.checkbox("Allow sharing with Gemini", key="consent")
+        st.success("Connected to BigQuery")
+        st.caption(f"Dataset ID · {source.project}.{source.dataset}")
+    st.divider()
+    st.caption("Only AI chat sends questions and schema metadata to Gemini. Model calls and live reads may incur charges.")
+    consent = st.checkbox("Allow sharing with Gemini", key="consent", disabled=not connected)
 
 turns = state.turns
-tables = state.catalog["tables"] if connected else []
-description = "Validated reads run automatically within your scan cap."
-label = "Demo schemas" if source.mode == "demo" else source.project + "." + source.dataset
+tables = state.objects
+description = "Explore your data with read-only queries and a per-query scan cap."
+label = dataset_label(source.dataset) if connected else "Live BigQuery"
 st.html(f"""<div class="hero"><small>QUERY STUDIO &nbsp; · &nbsp; {escape(label)}</small>
 <h1>BigQuery Assistant</h1><p>{description}</p></div>""")
 
@@ -93,58 +155,60 @@ cards[2].metric("Model tokens", f"{tokens:,}" if tokens is not None else "—")
 cost = sum(t["cost"] for t in turns) if turns and all("cost" in t for t in turns) else None
 cards[3].metric("Est. model cost", f"${cost:.6f}" if cost is not None else "—")
 
-chat, explorer, guide = st.tabs(["Conversation", "Table explorer", "Run locally"])
+chat, explorer, guide = st.tabs(["Conversation", "Table explorer", "Setup & costs"])
+with guide:
+    st.subheader("Connect your Google Cloud account")
+    st.write("Run this once on your own computer, then choose Connect Google Cloud. Select a project and dataset or enter their IDs.")
+    st.code("gcloud auth application-default login", language="powershell")
+    st.caption("Use an account with dataset read access and permission to run BigQuery jobs. For AI chat set GOOGLE_API_KEY and MODEL_NAME in .env and restart.")
+    st.subheader("What can this app do?")
+    st.write("Browse tables and columns locally. Count rows runs a capped SELECT on a native table. AI chat can also read previews and aggregates. This app cannot create, update or delete data.")
+    st.write("The BigQuery sandbox blocks SQL INSERT, UPDATE and DELETE. A billing account is required for those statements. Actual charges depend on usage and pricing. Gemini usage is separate.")
+    st.markdown("[BigQuery sandbox](https://cloud.google.com/bigquery/docs/sandbox) · [Pricing](https://cloud.google.com/bigquery/pricing)")
 with explorer:
     if tables:
-        table = st.selectbox("Choose a table", tables)
-        if state.catalog.get("truncated"):
-            st.caption("Showing the first 100 tables.")
-        if st.button("Inspect columns"):
-            try:
-                with st.spinner("Reading schema…"):
-                    info = asyncio.run(discover(source, table))
-                st.dataframe([{"Column": k, "Type": v} for k, v in info["columns"].items()],
-                             hide_index=True, width="stretch")
-            except Exception as error:
-                failure(error, "Column lookup")
+        st.dataframe([{"Table": name, "Type": kind} for name, kind in tables.items()],
+                     hide_index=True, width="stretch")
     else:
-        st.info("No tables found." if connected else "Connect a source in the sidebar.")
-with guide:
-    st.subheader("Run locally")
-    st.code("python -m streamlit run app.py --server.address localhost", language="powershell")
-    st.caption("Set GOOGLE_API_KEY and MODEL_NAME in .env for chat. Run gcloud auth application-default login for live mode.")
+        st.info("This dataset has no visible tables." if connected else "Connect Google Cloud to load the catalog.")
 
 with chat:
     ready = connected and consent and all(os.getenv(k) for k in ("GOOGLE_API_KEY", "MODEL_NAME"))
     if not connected:
-        st.info("Start with Connect in the sidebar. Demo mode explores sample schemas without reading rows.")
+        st.info("Select Connect Google Cloud in the sidebar. New here? Open Setup & costs for sign-in instructions.")
     elif not consent:
-        st.info("Browse tables locally or allow Gemini in the sidebar to start chatting.")
+        st.info("Quick actions work without Gemini. Enable sharing in the sidebar for AI chat.")
     elif not ready:
-        st.warning("Add GOOGLE_API_KEY and MODEL_NAME to .env and restart.")
+        st.warning("Add GOOGLE_API_KEY and MODEL_NAME to .env and restart for AI chat.")
+
     if tables:
-        st.caption("Available tables")
-        st.text("  ·  ".join(tables[:6]) + ("  …" if len(tables) > 6 else ""))
-    prompt = None
-    if not turns:
         st.subheader("What would you like to explore?", anchor=False)
-        name = tables[0] if tables else "a table"
-        examples = ["What tables are available?", f"Show columns in {name}", f"Count rows in {name}"]
-        for col, example in zip(st.columns(3), examples):
-            if col.button(example, disabled=not ready, width="stretch"):
-                prompt = example
+        table = st.selectbox("Table or view", list(tables), key="chosen_table")
+        st.caption("No Gemini calls. Count rows runs a live query within your scan cap.")
+        for col, action in zip(st.columns(3), ("List tables", "Show columns", "Count rows")):
+            disabled = action == "Count rows" and tables[table] != "TABLE"
+            if col.button(action, disabled=disabled, width="stretch"):
+                try:
+                    with st.spinner(f"{action}…"):
+                        turns.append(shortcut(action, source, catalog, tables, table))
+                    st.rerun()
+                except Exception as error:
+                    failure(error, action)
+    elif connected:
+        st.info("No tables in this dataset. Choose another dataset in the sidebar.")
 
     for i, turn in enumerate(turns):
         with st.chat_message("user"):
             st.text(turn["question"])
         with st.chat_message("assistant"):
             st.text(turn["text"])
+            if "grid" in turn:
+                st.dataframe(turn["grid"], hide_index=True, width="stretch")
             plan = turn.get("plan")
             if plan:
-                with st.expander("SQL and scan estimate", expanded=bool(plan.get("demo"))):
+                with st.expander("SQL and scan estimate", expanded=False):
                     st.code(plan["sql"], language="sql")
-                    if not plan.get("demo"):
-                        st.caption(f"Estimate {plan['estimated_bytes']:,} bytes · Cap {plan['max_bytes_billed']:,} bytes")
+                    st.caption(f"Estimate {plan['estimated_bytes']:,} bytes · Cap {plan['max_bytes_billed']:,} bytes")
             result = turn.get("result")
             if result:
                 rows = result["rows"]
@@ -162,10 +226,10 @@ with chat:
                 st.caption(f"Processed {result.get('bytes_processed')} bytes · Billed {result.get('bytes_billed')} bytes · Cache hit {result.get('cache_hit')}")
             st.caption(f"{turn['elapsed']:.1f}s · {turn['calls']} model calls · {turn.get('tokens', 'N/A')} tokens")
     typed = st.chat_input("Ask about your data…", disabled=not ready)
-    if (typed or prompt) and ready:
+    if typed and ready:
         try:
             with st.spinner("Checking your question with MCP…"):
-                turns.append(asyncio.run(ask(source, turns, typed or prompt)))
+                turns.append(asyncio.run(ask(source, turns, typed)))
             st.rerun()
         except Exception as error:
             failure(error)
