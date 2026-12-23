@@ -43,6 +43,8 @@ Set `BQ_PORTFOLIO_ONLY=true` in the local .env alongside GCP_PROJECT_ID, BQ_DATA
 
 ## Docker Desktop
 
+[Open the Docker and Compose lab](DOCKER.md) for file explanations, exercises and troubleshooting.
+
 Use Linux containers. Build from this directory. The image contains Python source and tests. Neither Google credentials nor .env belong in the image.
 
 ```powershell
