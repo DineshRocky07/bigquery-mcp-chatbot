@@ -3,6 +3,8 @@ import asyncio
 from langchain.agents import create_agent
 from langchain_mcp_adapters.tools import load_mcp_tools
 
+from langgraph.checkpoint.memory import InMemorySaver  ###memeroy
+
 from mcp_client import connect
 from v2.model import llm
 
@@ -23,6 +25,7 @@ async def main():
         agent = create_agent(
             model=llm,
             tools=metadata_tools,
+            checkpointer=InMemorySaver(),
             system_prompt="""
             You are a BigQuery database assistant.
             Use available tools to answer questions.
@@ -30,19 +33,33 @@ async def main():
             Explain answers in simple language.
             """
         )
-        question = input("You: ")
 
-        response = await agent.ainvoke(
-        {
-            "messages": [
-                    {
-                        "role": "user",
-                        "content": question
-                    }
-                ]
-             },
-             config={"recursion_limit": 8})
-        print(response["messages"][-1].text)
+        config = {
+                "configurable": {"thread_id": "user_1"},
+                "recursion_limit": 8
+            }
+
+        while True:
+            question = input("You: ").strip()
+
+            if question.lower() == "exit":
+                break
+
+            if not question:
+                continue
+
+            response = await agent.ainvoke(
+                {
+                    "messages": [
+                        {
+                            "role": "user",
+                            "content": question
+                        }
+                    ]
+                },
+                config=config
+            )
+            print(response["messages"][-1].text)
 
 
 if __name__ == "__main__":

@@ -327,6 +327,14 @@ Follow "What tables are available?" through four messages.
 3. **Tool** carries the MCP server's reply and matching call ID.
 4. **AI** explains the available tables.
 
-`create_agent()` builds the workflow. `ainvoke()` runs it. LangChain routes calls and keeps messages together during that run. The adapter forwards the selected tool to the MCP session. This version accepts one question per process. A follow-up needs a persistent session and a conversation identifier.
+`create_agent()` builds the workflow. `ainvoke()` runs it. LangChain routes calls and keeps messages together during that run. The adapter forwards the selected tool to the MCP session. The CLI keeps the MCP connection open across questions.
 
 A local check used simulated model replies and the real demo MCP server to verify the tool allowlist, returned metadata and final answer.
+
+### V2 conversation memory
+
+Run the demo above. Ask "What tables are available?", then "What are the columns in the first one?" and type `exit` to quit.
+
+- Create `InMemorySaver()` once when building the agent. The loop sends only the latest message. LangChain restores earlier messages for the configured thread.
+- The CLI uses `user_1` for one local conversation. Restarting the process clears memory. In a shared service, assign a separate thread per conversation and verify ownership before loading it.
+- Offline exercise with simulated model replies and no tools: two turns on thread A produced 2 then 4 messages. The first turn on thread B produced 2. Tool calls add more messages.
