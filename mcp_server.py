@@ -87,4 +87,5 @@ def plan_query(table_name: str, operation: str, columns: list[str] | None = None
 
 
 if __name__ == "__main__":
+    warehouse()
     mcp.run(transport="stdio")

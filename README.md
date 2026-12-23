@@ -1,4 +1,43 @@
-# BigQuery AI Chatbot · V1
+# BigQuery AI Chatbot
+
+Choose **V2** for a LangChain chat with automatic total row counts or **V1** for manual SQL review. Both use the same local MCP server. Each installation connects to one configured dataset at a time.
+
+## V2 local setup on Windows
+
+From PowerShell with Git and Python 3.12 installed, start with a fresh clone.
+
+```powershell
+git clone https://github.com/DineshRocky07/bigquery-mcp-chatbot.git
+cd bigquery-mcp-chatbot
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r v2/requirements.txt
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
+$env:BQ_MODE="demo"
+.\.venv\Scripts\python.exe mcp_client.py
+```
+
+This checks local tool discovery and sample schemas without Gemini or a Google login. The client starts the server automatically. Demo mode has no rows.
+
+### Connect your own dataset
+
+1. Follow [Connect a real dataset](#connect-a-real-dataset) steps 1–2 for Google Cloud CLI login and permissions. Put your own project and dataset IDs in the local `.env`. Keep credentials private.
+2. Test the live MCP connection below. The server initializes the cached BigQuery client before listening on standard input. Authentication may take time. Check the table names and first table schema before starting chat.
+
+```powershell
+gcloud auth application-default login
+$env:BQ_MODE="live"
+.\.venv\Scripts\python.exe mcp_client.py
+```
+
+3. For chat, set `GOOGLE_API_KEY` and a Gemini `MODEL_NAME` in `.env`. **V2 sends questions and schema metadata to Gemini and automatically runs eligible total counts.** Only use approved datasets. Model and query usage can incur charges. Set `BQ_MAX_BYTES_BILLED` to your per-query scan cap.
+
+```powershell
+.\.venv\Scripts\python.exe -m v2.agent
+```
+
+Ask "What tables are available?" and "How many rows are in <table>?" using a real table name. Type `exit` to quit. Restart after changing datasets. PowerShell environment variables override .env values. Use `$env:BQ_MODE="demo"` to switch back.
+
+## V1 manual approval walkthrough
 
 A terminal assistant for exploring one BigQuery dataset. Gemini selects tools through LiteLLM. A Python MCP server reads metadata and builds limited read-only SQL. You review the SQL before the application can fetch live rows.
 
