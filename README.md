@@ -2,15 +2,46 @@
 
 [![Test and build](https://github.com/DineshRocky07/bigquery-mcp-chatbot/actions/workflows/ci.yml/badge.svg)](https://github.com/DineshRocky07/bigquery-mcp-chatbot/actions/workflows/ci.yml)
 
-Ask a question about one BigQuery dataset and inspect the SQL, results and scan usage behind the answer. The **V2 LangChain agent** uses Gemini through LiteLLM and discovers tools through the Model Context Protocol (MCP). Run it in a terminal or open Query Studio, the local Streamlit dashboard.
+**Ask BigQuery questions in plain English.** See the answer, the SQL behind it and how much data the query scanned.
 
-[Quick commands](COMMANDS.md) · [LangChain walkthrough](v2/README.md) · [Docker & Compose lab](DOCKER.md) · [V1 manual implementation](v1/README.md)
+> “Show me the employee count by department.”
 
-## A question from start to finish
+Gemini proposes a grouped count. Python checks the column names, estimates the scan and runs a read-only query. Query Studio displays the breakdown as a table and chart.
+
+[Quick start](#quick-start-on-windows) · [Architecture](#how-the-agent-works) · [Docker setup](DOCKER.md) · [Commands](COMMANDS.md)
+
+![Query Studio dashboard with Gemini sharing turned off and zero model tokens used](docs/images/Dashboard.jpg)
+
+## Two ways to explore your data
+
+- **AI chat** handles questions like “Which department has the highest total salary?” LangChain calls Gemini through LiteLLM and uses Model Context Protocol (MCP) tools to inspect the schema and plan the query.
+- **Quick actions** list tables, show columns and count rows with Gemini switched off. The example below shows a live BigQuery table with 10 synthetic employee records. Both checks used zero model tokens.
+
+<details>
+<summary>View the employee schema and row count</summary>
+
+![Five employee columns and a cached count of 10 rows](docs/images/QueryStudio.jpg)
+
+</details>
+
+## Tech stack
+
+| Component | What it does |
+|---|---|
+| Streamlit | Displays chat, tables, charts and query statistics |
+| LangChain, LiteLLM and Gemini | Interpret questions and request tools |
+| Python and MCP | Expose schema tools and validate structured query plans |
+| BigQuery | Estimates scan size and executes capped reads |
+| Docker and GitHub Actions | Package the app, run offline tests and check the Streamlit endpoint |
+
+Compare [V1's manual Python tool loop](v1/README.md) with [V2's LangChain agent](v2/README.md). V1 asks for approval before running SQL. V2 runs validated reads automatically.
+
+<details>
+<summary>See an example query plan and more questions to try</summary>
 
 > Which department has the highest total salary?
 
-For an employee table with numeric `salary` and a `department` column, the agent can ask MCP for this plan:
+For an employee table with numeric `salary` and a `department` column, the agent can request this plan through MCP.
 
 ```json
 {"table_name":"employee","operation":"sum","metric":"salary","group_by":"department","limit":1}
@@ -25,6 +56,8 @@ Python validates the requested fields and builds a read-only query. For the synt
 | What is the average salary? | A single numeric result |
 | Show the five highest salaries with employee names | An ordered preview with explicit columns |
 | Show total salary by department | A grouped table and chart in Query Studio |
+
+</details>
 
 ## Quick start on Windows
 
@@ -113,7 +146,7 @@ Open [Query Studio on port 8502](http://127.0.0.1:8502) after the container is h
 - The default scan cap is 100,000,000 bytes per query. It does not cover model usage. Check the generated SQL before relying on an interpretation.
 - This is a local app using the host's credentials. A shared deployment needs separate authentication and authorization for each user.
 
-Run the [offline tests](tests/) from the repository root:
+Run the [offline tests](tests/) from the repository root.
 
 ```powershell
 python -m unittest discover -s tests -v
