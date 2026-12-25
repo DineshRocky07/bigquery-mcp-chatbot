@@ -1,0 +1,33 @@
+name: Test and build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate Compose
+        run: docker compose config --quiet
+      - name: Build the dashboard image
+        run: docker build -t assistant:test .
+      - name: Test offline without cloud credentials
+        run: |
+          docker run --rm --network none -e BQ_MODE=demo assistant:test \
+            python -m unittest discover -s tests -v
+      - name: Check the Streamlit endpoint
+        run: |
+          docker run -d --name smoke -p 127.0.0.1:8501:8501 assistant:test
+          trap 'docker rm -f smoke' EXIT
+          curl --retry 15 --retry-delay 2 --retry-connrefused --max-time 5 -fsS \
+            http://127.0.0.1:8501/_stcore/health
