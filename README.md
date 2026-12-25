@@ -1,5 +1,7 @@
 # BigQuery AI Assistant
 
+[![Test and build](https://github.com/DineshRocky07/bigquery-mcp-chatbot/actions/workflows/ci.yml/badge.svg)](https://github.com/DineshRocky07/bigquery-mcp-chatbot/actions/workflows/ci.yml)
+
 Ask a question about one BigQuery dataset and inspect the SQL, results and scan usage behind the answer. The **V2 LangChain agent** uses Gemini through LiteLLM and discovers tools through the Model Context Protocol (MCP). Run it in a terminal or open Query Studio, the local Streamlit dashboard.
 
 [Quick commands](COMMANDS.md) · [LangChain walkthrough](v2/README.md) · [Docker & Compose lab](DOCKER.md) · [V1 manual implementation](v1/README.md)

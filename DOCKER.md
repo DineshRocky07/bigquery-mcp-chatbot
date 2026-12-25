@@ -4,7 +4,7 @@
 
 **Goal** — Build the image, test it without cloud access, then start Query Studio on your own computer. Run commands from the repository root in PowerShell. Docker Desktop should be using Linux containers.
 
-**Verification status** — Compose configuration validation passed. The local Docker Engine timed out during verification. Image build, container tests and dashboard startup in Docker remain unverified. The steps below are exercises with expected outcomes.
+**Verified in [GitHub Actions](https://github.com/DineshRocky07/bigquery-mcp-chatbot/actions/runs/51735486184)** - The Linux runner validated Compose, built the image, passed all 32 tests inside the container with networking disabled and checked the Streamlit health endpoint. No cloud credentials were mounted. Use the steps below to verify your own local mounts, Google login and data access.
 
 ## 1. Understand the three files
 
@@ -108,4 +108,16 @@ The test command overrides CMD and uses simulated data. Compose starts the norma
 
 </details>
 
-**Next milestone** — After the image test and live dashboard check succeed locally, automate the offline tests and build in GitHub Actions. Keep live credentials out of CI.
+## How CI works
+
+The [workflow](.github/workflows/ci.yml) checks pull requests and pushes to main. It runs the image without credentials, then starts a disposable dashboard and retries its health check while Streamlit initializes. The runner removes that container when the job ends. This is continuous integration. A passing workflow alone does not publish a running service.
+
+## Local release checklist
+
+1. Confirm the engine responds, build the image, and run the tests above.
+2. Start Compose. Confirm a healthy service, open the dashboard and connect your synthetic dataset.
+3. Verify the known row count and grouped totals. Check that sharing starts off. Only send synthetic, approved questions to Gemini.
+4. Review SQL, usage and cache metadata. Keep keys, personal IDs and unrelated datasets out of screenshots.
+5. Shut down the service after the demo or leave it running on loopback for local use.
+
+A future private Cloud Run deployment should use a separate project with its own restricted service identity, authenticated access and managed secrets. Keep personal Google credentials and local file mounts off the remote host.
