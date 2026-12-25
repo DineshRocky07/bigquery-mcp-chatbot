@@ -121,3 +121,42 @@ The [workflow](.github/workflows/ci.yml) checks pull requests and pushes to main
 5. Shut down the service after the demo or leave it running on loopback for local use.
 
 A future private Cloud Run deployment should use a separate project with its own restricted service identity, authenticated access and managed secrets. Keep personal Google credentials and local file mounts off the remote host.
+
+## Docker and CI interview revision
+
+**Why run CI when my laptop works?** A fresh runner checks that someone else can build and test the committed code without my local packages or uncommitted files. For example, a missing Python dependency can be installed in my laptop's virtual environment but missing from the image. Ubuntu is the runner chosen for this workflow. CI can also run on a self-hosted machine.
+
+| What do I want to do? | Command | What changes? |
+|---|---|---|
+| Build the package | `docker compose build` | Creates or updates the image. The running container stays as it was. |
+| Run in the background | `docker compose up -d` | Creates or starts the service and returns the terminal prompt. |
+| Check the service | `docker compose ps` | Shows status and ports. Add `-a` to include stopped containers. |
+| Restart the process | `docker compose restart` | Uses the same container and image. |
+| Apply an edit to v2/agent.py | `docker compose up -d --build` | Rebuilds the image and recreates the container if its image changed. |
+| Stop temporarily | `docker compose stop` | Keeps the container for `docker compose start`. |
+| Remove local containers and network | `docker compose down` | Keeps the image and your local files by default. |
+
+**Why can the first build be slow?** Docker fetches the base image and pip downloads dependencies. Docker can reuse cached layers on the next build. This Dockerfile copies requirements before source code so editing only Python files usually skips reinstalling packages.
+
+**Can I move just the image?** The image contains Python, installed packages and copied code. Compose describes how to run it. A second computer needs a compatible container engine, the image or source to build it, and for this local setup, compose.yaml, its own .env and its own Google login. Never share your personal credentials.
+
+### Follow one GitHub Actions run
+
+Open the [workflow runs](https://github.com/DineshRocky07/bigquery-mcp-chatbot/actions/workflows/ci.yml) and expand the verify job. The manual trigger is `workflow_dispatch`.
+
+1. Checkout puts the selected commit on a fresh Ubuntu runner.
+2. `docker compose config --quiet` checks the configuration. It does not try a Google login.
+3. `docker build -t assistant:test .` builds an image on the runner. Your laptop's image stays local.
+4. `docker run --rm --network none -e BQ_MODE=demo ...` runs offline tests. Look for the test count and `OK`. The elapsed time here covers the tests alone.
+5. The smoke test starts Streamlit, requests `/_stcore/health` and removes the temporary container. A response of `ok` confirms Streamlit answered. Live Gemini and BigQuery access still need separate checks.
+
+### Next exercise — give an image a version
+
+Run after a successful local build.
+
+```powershell
+docker image tag bigquery-mcp-chatbot:local bigquery-mcp-chatbot:v1
+docker image ls bigquery-mcp-chatbot
+```
+
+Compare the two image IDs. Both tags should point to the same image. Here v1 labels a Docker release of the whole application, including both Python versions. Tagging alone uploads nothing. A registry stores published images for another machine to pull. Deployment starts the application in its target environment.
